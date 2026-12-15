@@ -6,3 +6,11 @@ assert.throws(()=>compare(base,samples[4],goal));assert.throws(()=>compare(base,
 assert.equal(compare(base,samples[0].replace('1k','10k'),goal).pass,false);
 assert.equal(compare(base,samples[0].replace('A=LED|K=GND','K=GND|A=LED'),goal).pass,true);
 console.log('8 checks passed');
+const fit=require('./fit');
+assert.ok(fit(0,0,0).pass);
+assert.ok(!fit(.15,.15,0).pass);
+assert.ok(fit(.12,.16,-1).pass);
+assert.ok(!fit(0,0,-1.4).pass);
+assert.ok(!fit(0,0,1.4).pass);
+assert.throws(()=>fit(NaN,0,0));
+console.log('6 geometry checks passed');
