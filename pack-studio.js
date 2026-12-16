@@ -9,4 +9,4 @@ for(const page of ['tolerance','access','fit','pair','index','assistant']){
 const src=inline('studio').replace('<link rel="stylesheet" href="studio.css">',()=>'<style>'+read('studio.css')+'</style>')
  .replace('src="bridge.png"','src="data:image/png;base64,'+fs.readFileSync(path.join(__dirname,'bridge.png')).toString('base64')+'"')
  .replace('<body>',()=>'<body><script>const packedPages='+JSON.stringify(pages).replaceAll('<','\\u003c')+'</script>');
-fs.writeFileSync(process.argv[2]||'Far-Bridge-1.2.html',src);
+fs.writeFileSync(process.argv[2]||'Far-Bridge-1.3.html',src);

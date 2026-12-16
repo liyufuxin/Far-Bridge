@@ -8,7 +8,7 @@ function record(s){const line=document.createElement('div');line.textContent=new
 function pressed(id,n){Array.from($(id).children).forEach((b,i)=>b.setAttribute('aria-pressed',i===n))}
 function calculate(){
  const current=preview&&mode!==2?0:rev,d=drawings[current];
- const data={version:'1.2',unit:'mm',file:names[current],original:names[rev],preview,mode:modes[mode],edges:d.edges,geometry:d.views};
+ const data={version:'1.3',unit:'mm',file:names[current],original:names[rev],preview,mode:modes[mode],edges:d.edges,geometry:d.views};
  if(mode===2){
   if(d.edges.some(e=>e.changed))throw Error('工具试移仅支持与 FB-01 一致的 60 × 40 mm 板框。');
   const question=$('query').value,request=parseRequest(question,true);
@@ -75,7 +75,7 @@ function invalidate(msg){
  put('error',msg);put('source','等待有效输入');
 }
 function render(auto=true){
- put('reply','');$('assistantBox').hidden=mode!==0||preview;$('sendCmd').disabled=false;
+ $('toolInputs').hidden=mode!==2;put('reply','');$('assistantBox').hidden=mode!==0||preview;$('sendCmd').disabled=false;
  pressed('files',preview&&mode!==2?0:rev);pressed('tabs',mode);
  $('pinFields').hidden=mode===2;$('errors').hidden=mode!==1;
  put('name',names[rev]+(preview?mode===2?' · 试移预览':' → V1 对照':''));
