@@ -125,3 +125,7 @@ node compare-fb01.js measured.json PCB_V1.dxf PCB_V2.dxf PCB_V3.dxf
 Codex 最新截图的五题可见文本与标准题一致，第 5 题末尾无反斜杠。界面显示「6.3 Astra 轻度」，后台模型版本未独立确认。OpenAI 只计一组。
 
 MiniMax 截图以 JSON 代码块显示答案，转录用 Markdown 围栏表示，回放程序移除围栏再解析。以上统计按参数和几何结果判定，未测试严格裸 JSON 输出、模型服务直连或自动调用。截图无法证明原始消息的逐字节格式。
+
+## 桥卫副本转入嘉立创 EDA
+
+在专用空白 PCB 中查询编号。运行 `node transfer-guard.js 原图.dxf 修正版.dxf PCB编号 transfer.eda.js`，复核脚本后按上文的 `invoke` 方式执行 `transfer.eda.js`。脚本绑定目标编号，按修正版画板框、四孔与示范丝印并保存。关闭重开后用 `read-fb01.eda.js` 读回，运行 `node compare-fb01.js measured.json 修正版.dxf`。此步骤独立于浏览器工作台，仅适用 FB-01 标准机械样板，未设计电路。
