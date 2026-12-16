@@ -11,6 +11,14 @@ function parseRequest(text,useModel=false){
  const s=text.normalize('NFKC').replace(/\s/g,'').toLowerCase();
  const unsupported='请分别写明一个工具直径和一个最小间隙，均用 mm 或毫米。例如「工具直径10mm，间隙0.5mm」';
  if(/负|半径|长度|高度|厚度|最大|至多|无需|不留|不低于零|改为|不能|不取|不要|不需|至多|最多|不得超过|不超过|小于(?!等于)|大于|约|±|[<>+\-−~]|或者|或是/.test(s.replace(/不小于/g,'')))throw Error(unsupported);
+ if(/\d\s+\d/.test(text.normalize('NFKC')))throw Error(unsupported);
+ // Only the supported measurement grammar can reach the classifier.
+ {
+  const fields=s.replace(/^检查这块pcb的装配空间,/, '').replace(/。如果存在干涉,给出修改建议。?$/, '').split(/[,。;、！!？?]/).filter(Boolean);
+  const tool=/^(?:用|要求)?(?:螺丝刀|起子|工具|批头|刀杆|螺丝批|旋具)(?:的)?(?:外径|直径|口径|粗|粗细)(?:为)?\d+(?:\.\d+)?(?:mm|毫米)$/;
+  const gap=/^(?:(?:最小|安全|要求|预留|至少保留|单边|最小安全)?(?:间隙|净距|净空|余量|侧隙|避让距离|间距)(?:为|不小于)?\d+(?:\.\d+)?(?:mm|毫米)|(?:至少保留|预留|留出)\d+(?:\.\d+)?(?:mm|毫米)(?:安全)?(?:间隙|净距|余量))$/;
+  if(fields.length!==2||!fields.some(p=>tool.test(p))||!fields.some(p=>gap.test(p)))throw Error(unsupported);
+ }
  const parts=s.split(/[，,。；;、！!？?]/).filter(Boolean),out={};
  for(const part of parts){
   const m=part.match(/(\d+(?:\.\d+)?)(?:mm|毫米)/);

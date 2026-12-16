@@ -80,3 +80,10 @@ header{height:auto;padding:10px;flex-wrap:wrap}
 #inspector{order:1}
 .canvas{padding:10px}
 }
+#guardOpen{margin-bottom:7px;color:var(--gold)}
+#guardPanel{width:min(490px,94vw);height:fit-content;max-height:90vh;overflow:auto;padding:22px;color:inherit;overflow-wrap:anywhere}
+#guardPanel h3{font-size:14px;margin:18px 0 6px;color:var(--gold)}
+#math,#proposal,#verdict{white-space:pre-line;line-height:1.9}
+#math{background:#17181a;border-radius:8px;padding:12px;font-variant-numeric:tabular-nums}
+#verdict{color:var(--mint);margin-bottom:12px}
+#download,#approve{width:100%}

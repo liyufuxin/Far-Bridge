@@ -3,12 +3,12 @@ const $=id=>document.getElementById(id), put=(id,t)=>$(id).textContent=t;
 const names=['PCB_V1.dxf','PCB_V2.dxf','PCB_V3.dxf'],modes=['孔销配合','极限偏差','工具空间'];
 const good='#94c9b2',bad='#ff9385',gold='#dfb77e';
 const sign=n=>(n>0?'+':'')+n.toFixed(3),color=r=>r.fail?bad:good;
-let rev=1,mode=0,focus=2,preview=false,report,serial=0;
+let importedText,rev=1,mode=0,focus=2,preview=false,report,serial=0;
 function record(s){const line=document.createElement('div');line.textContent=new Date().toLocaleTimeString()+'　'+s;$('logs').prepend(line)}
 function pressed(id,n){Array.from($(id).children).forEach((b,i)=>b.setAttribute('aria-pressed',i===n))}
 function calculate(){
  const current=preview&&mode!==2?0:rev,d=drawings[current];
- const data={version:'1.0',unit:'mm',file:names[current],original:names[rev],preview,mode:modes[mode],edges:d.edges,geometry:d.views};
+ const data={version:'1.1',unit:'mm',file:names[current],original:names[rev],preview,mode:modes[mode],edges:d.edges,geometry:d.views};
  if(mode===2){
   if(d.edges.some(e=>e.changed))throw Error('工具试移仅支持与 FB-01 一致的 60 × 40 mm 板框。');
   const question=$('query').value,request=parseRequest(question,true);
@@ -69,7 +69,7 @@ function inspect(p){
 }
 function choose(i){focus=i;draw(report);inspect(report.rows[i]);pressed('results',i)}
 function invalidate(msg){
- report=null;$('save').disabled=$('fix').disabled=true;
+ $('guardOpen').disabled=true;report=null;$('save').disabled=$('fix').disabled=true;
  for(const id of ['results','board','zoom','focusName','status','metric','info','suggest','outline','count','legend'])put(id,'');
  put('error',msg);put('source','等待有效输入');
 }
@@ -78,7 +78,7 @@ function render(auto=true){
  $('pinFields').hidden=mode===2;$('errors').hidden=mode!==1;
  put('name',names[rev]+(preview?mode===2?' · 试移预览':' → V1 对照':''));
  try{
-  report=calculate();put('error','');$('save').disabled=false;
+  report=calculate();$('guardOpen').disabled=false;put('error','');$('save').disabled=false;
   const {rows,edges}=report,diff=edges.filter(e=>e.changed),fails=rows.filter(r=>r.fail);
   put('outline',diff.length?'板框差异　'+diff.map(e=>e.name+sign(e.delta)).join(' / '):'板框一致　60 × 40 mm');$('outline').style.color=diff.length?bad:good;
   put('source',report.file+'　/　'+modes[mode]+'　/　'+(mode===2?'当前 CAD 孔心 + 示例 C1':'固定 V1 销心'));
@@ -106,14 +106,14 @@ $('fix').onclick=()=>{preview=!preview;render(false)};
 $('ref').onchange=$('labels').onchange=()=>{if(report)draw(report)};
 $('open').onclick=()=>$('file').click();
 $('file').onchange=async e=>{
- const f=e.target.files[0];if(!f)return;e.target.value='';const token=++serial;
+ const f=e.target.files[0];if(!f)return;e.target.value='';$('guardPanel').close();invalidate('正在读取图纸…');const token=++serial;
  try{
   if(f.size>10485760)throw Error('请使用 10 MB 以内的文本 DXF');
-  const text=await f.text();if(token!==serial)return;
-  const d=resolveDrawing(sample,text);
+  const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await f.arrayBuffer());if(token!==serial)return;
+  $('guardPanel').close();const d=resolveDrawing(sample,text);
   if(d.views.some(p=>Math.max(Math.abs(p.x),Math.abs(p.y),p.r)>1e5)||d.edges.some(e=>Math.abs(e.cad)>1e5))throw Error('尺寸超出工作台范围');
-  drawings[3]=d;names[3]=f.name;put('custom',f.name);$('custom').hidden=false;mode=0;selectFile(3);
- }catch(err){if(token===serial){put('error','导入失败，未切换图纸。'+err.message);record('导入失败 · '+err.message)}}
+  importedText=text;drawings[3]=d;names[3]=f.name;put('custom',f.name);$('custom').hidden=false;mode=0;selectFile(3);
+ }catch(err){if(token===serial){invalidate('导入失败，请重新选择图纸。');put('error','导入失败，请重新选择图纸。'+err.message);record('导入失败 · '+err.message)}}
 };
 $('save').onclick=()=>{
  if(!report)return;const out={...report,selected:report.rows[focus].id,generated:new Date().toISOString()};
@@ -125,3 +125,41 @@ for(const b of $('tools').children)b.onclick=()=>{
  $('dialog').showModal();record('打开 '+b.textContent);
 };
 $('close').onclick=()=>$('dialog').close();render();
+
+$('guardClose').onclick=()=>$('guardPanel').close();
+$('guardOpen').onclick=()=>{
+ if(!report)return;
+ const active=report,p=active.rows[focus],dia=active.diameter;
+ const origin=preview&&mode!==2?'V1 对照':rev===3?'导入原图':'内置几何样例';
+ put('guardSource',`${origin}　·　${active.file}　/　${p.id}　/　${active.mode}　·　mm`);
+ put('math',mode===2?`侧隙取螺钉头与工具侧隙的较小值\nmin(${sign(p.headGap)}, ${sign(p.side)}) = ${sign(p.value)}　要求 ≥ ${active.scene.gap}，接触不通过`:
+ `径向余量 = (孔径 − 销径) ÷ 2 − 孔销中心距\n(${(2*p.r).toFixed(3)} − ${dia.toFixed(3)}) ÷ 2 − ${Math.hypot(p.dx,p.dy).toFixed(3)} = ${sign(p.gap)}`+(p.extreme?`\n扣除极限损失 ${p.extreme.loss.toFixed(3)} 后为 ${sign(p.value)}`:''));
+ put('scope',mode===2?active.assumptions:'按 FB-01 固定销心检查。副本仅核对板框、四孔及名义间隙，未验证制造公差、元件、外壳或装卸路径。');
+ const approve=$('approve'),download=$('download');
+ approve.hidden=download.hidden=true;approve.onclick=download.onclick=null;put('verdict','');
+ try{
+  if(mode!==0||preview)throw Error('此视图仅展示依据。请在原图的「孔销配合」中查看修复方案。');
+  const src=rev===3?importedText:bridgeGuard.demo(drawings[rev]);
+  const c=bridgeGuard.plan(src,sample,dia);
+  if(c.id!==p.id)throw Error('请先选择需修复的 '+c.id+'。');
+  const name=(rev===3?active.file.replace(/\.dxf$/i,''):'FB-01-demo-V'+(rev+1))+'-fixed.dxf';
+  put('proposal',`${c.id}　${c.field}　${c.from} → ${c.to} mm\n按 V1 名义尺寸恢复，预计余量 ${sign(c.expected)} mm。\n${rev===3?'仅修改原图副本的这一项。':'将用内置几何生成简化示例 DXF。'}`);
+  approve.hidden=false;
+  approve.onclick=()=>{
+   approve.hidden=true;
+   try{
+    if(report!==active)throw Error('输入已变化，请重新检查。');
+    const {copy,rows}=bridgeGuard.create(src,sample,dia);
+    active.guard={origin,edit:c,verified:rows,output:name,scope:$('scope').textContent};
+    put('verdict','副本复检通过　·　最小名义余量 '+sign(Math.min(...rows.map(r=>r.gap)))+' mm\n'+name);
+    record('副本复检通过 · '+name+' · '+c.id+' '+c.field+' '+c.from+' → '+c.to);
+    download.hidden=false;
+    download.onclick=()=>{
+     if(report!==active)return;
+     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([copy],{type:'application/dxf'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+    };
+   }catch(e){put('proposal',e.message);record(e.message)}
+  };
+ }catch(e){put('proposal',e.message)}
+ $('guardPanel').showModal();
+};
