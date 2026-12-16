@@ -29,5 +29,10 @@
  Array.from($('quick').children).forEach((b,i)=>b.onclick=()=>{setTask(i===2?2:0);ask.value=i===2?'工具直径10mm，最小间隙0.5mm':b.textContent;start()});
  $('fold').onclick=$('unfold').onclick=()=>root.classList.toggle(matchMedia('(max-width:885px)').matches?'mobileMenu':'folded');
  document.addEventListener('keydown',e=>{if(e.key==='Escape')root.classList.remove('mobileMenu')});
- setTask(0);screen(true);
+ $('back').onclick=()=>$('homeBtn').click();
+ $('params').onclick=()=>$('settings').showModal();
+ $('more').onclick=()=>$('inspector').showModal();
+ document.querySelectorAll('[data-dismiss]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+ $('query').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('run').click()}};
+ setTask(0);screen(location.hash!=='#workbench');
 })();
