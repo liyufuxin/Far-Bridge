@@ -1,5 +1,5 @@
-const {circles}=require('./pair');
-const fs=require('node:fs');
+const readCircles=typeof require==='function'?require('./pair').circles:circles;
+
 const mm=mil=>mil*0.0254, limit=.002;
 const ids=['H1','H2','H3','H4'];
 function compare(data,dxf){
@@ -9,7 +9,7 @@ function compare(data,dxf){
  const paths=[[0,0,'L',0,40,60,40,60,0,0,0],[0,0,'L',60,0,60,40,0,40,0,0]];
  if(b.outline.length!==1||!paths.some(path=>shape.length===path.length&&path.every((v,i)=>i===2?shape[i]==='L':Number.isFinite(shape[i])&&Math.abs(mm(shape[i])-v)<=limit)))throw Error('需要 FB-01 标准板框');
  if(!/^\s*\$INSUNITS\s+70\s+4\s*$/m.test(dxf))throw Error('需要毫米 DXF（INSUNITS=4）');
- const cad=circles(dxf);
+ const cad=readCircles(dxf);
  if(b.holes.length!==4||cad.size!==4)throw Error('需要四孔');
  return ids.map(id=>{
   const p=b.holes.find(h=>h.id===id),c=cad.get(id);
@@ -18,8 +18,9 @@ function compare(data,dxf){
   return {id,delta,changes:['X','Y','孔径'].filter((_,i)=>Math.abs(delta[i])>limit)};
  });
 }
-module.exports={compare};
-if(require.main===module){
+if(typeof module!=='undefined')module.exports={compare};
+if(typeof require==='function'&&require.main===module){
+ const fs=require('node:fs');
  try{
   const [file,...drawings]=process.argv.slice(2);
   if(!drawings.length)throw Error('node compare-fb01.js fb01.json PCB_V1.dxf ...');
