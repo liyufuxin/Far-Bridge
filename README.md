@@ -135,3 +135,5 @@ MiniMax 截图以 JSON 代码块显示答案，转录用 Markdown 围栏表示�
 ## 桥卫副本转入嘉立创 EDA
 
 在专用空白 PCB 中查询编号。运行 `node transfer-guard.js 原图.dxf 修正版.dxf PCB编号 transfer.eda.js`，复核脚本后按上文的 `invoke` 方式执行 `transfer.eda.js`。脚本绑定目标编号，按修正版画板框、四孔与示范丝印并保存。关闭重开后用 `read-fb01.eda.js` 读回，运行 `node compare-fb01.js measured.json 修正版.dxf`。此步骤独立于浏览器工作台，仅适用 FB-01 标准机械样板，未设计电路。
+
+[FB-01C 顶层贴片版与装配说明](SMD.md)
