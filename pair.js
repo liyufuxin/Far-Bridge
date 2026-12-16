@@ -12,4 +12,4 @@ function circles(text){
 }
 function inspectPair(a,b){const pins=circles(a),holes=circles(b);return [...new Set([...pins.keys(),...holes.keys()])].map(id=>{const p=pins.get(id),h=holes.get(id);if(!p||!h)return {id,status:p?'缺孔':'缺销'};const dx=h.x-p.x,dy=h.y-p.y,g=h.r-p.r-Math.hypot(dx,dy);return {id,dx,dy,g,status:g< -1e-8?'干涉':g>1e-8?'有间隙':'相切'}})}
 function fixture(r,shift=0){const pts=[[5,5],[55,5],[55+shift,35],[5,35]];return [0,'SECTION',2,'ENTITIES',...pts.flatMap(([x,y],i)=>[0,'CIRCLE',8,'H'+(i+1),10,x,20,y,30,0,40,r]),0,'ENDSEC',0,'EOF',''].join('\r\n')}
-if(typeof module!=='undefined')module.exports={inspectPair,fixture};
+if(typeof module!=='undefined')module.exports={inspectPair,fixture,circles};

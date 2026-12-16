@@ -34,3 +34,19 @@
 自己画图时，用毫米和同一个左下角原点。H1 至 H4 四个图层各放一个独立圆，圆心依次为 (5,5)、(55,5)、(55,35)、(5,35)。销直径 3，孔直径 3.4。把孔图的 H3 向右移动 0.5。另存为 ASCII DXF。输入只支持 ENTITIES 内 XY 平面独立 CIRCLE，忽略其他图层，不支持块、单位换算、自动对齐或公差。漏画同一对孔销无法自动发现。样图为程序生成的最简 DXF，尚未验证 AutoCAD 或 EDA 往返导出。
 
 已用三份外部 CAD 图完成四孔板测试。在项目目录运行 `node verify-cad.js 图纸目录`，目录应包含 PCB_V1.dxf（四孔正常）、PCB_V2.dxf（H3 右移 0.50 mm）、PCB_V3.dxf（H2 缩至 Ø2.80 mm）。预期 12 项符合，原图未随源码分发。
+## 0.4 真实 PCB 与 DXF 核孔
+
+在嘉立创 EDA 专业版 4.1.126 中创建并回读 FB-01 双层机械样板。板框 60 × 40 mm，四个 Ø3.4 mm 非金属化圆孔。仓库内 fb01.json 是实际回读值。执行 `node test-fb01.js` 用三组模拟 DXF 验证 12 个孔位结果及 7 个错误输入。另可用 `node test-fb01.js 图纸目录` 复核上面的三份 AutoCAD 原图。
+
+在 PowerShell 7 中，打开单独的空白 PCB，执行 `lceda-pro session list` 找到窗口。下面第一行查询 PCB 编号。第二行会绘图并保存，只在新建空板上执行。重开 PCB 后执行第三行导出数据。
+
+```powershell
+lceda-pro invoke --session SESSION --code 'return await eda.dmt_Pcb.getCurrentPcbInfo()' | Out-String
+lceda-pro invoke --session SESSION --code-file build-fb01.eda.js --args '{"pcb":"PCB_UUID"}' | Out-String
+lceda-pro invoke --session SESSION --code-file read-fb01.eda.js | Out-String | Set-Content -Encoding utf8NoBOM measured.json
+node compare-fb01.js measured.json PCB_V1.dxf PCB_V2.dxf PCB_V3.dxf
+```
+
+将 SESSION 和 PCB_UUID 换成实际编号。退出码 0 表示一致，1 表示有差异，2 表示输入错误。预期 V1 一致，V2 H3 右移约 0.50 mm，V3 H2 直径减少 0.60 mm。比较方向为 DXF 减 PCB。接口返回的孔心坐标取整至 0.1 mil，单轴及孔径阈值取 0.002 mm，仅用于数据比对。此检查不计算装配间隙。
+
+仅支持本样板零原点、固定轴向和矩形板框路径，DXF 须声明毫米，H1 至 H4 与焊盘编号一一对应。仅比较孔位与孔径，未比对 DXF 外形、制造公差或电路。工程未布线，未做 DRC。
