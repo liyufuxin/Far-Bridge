@@ -8,7 +8,7 @@ function record(s){const line=document.createElement('div');line.textContent=new
 function pressed(id,n){Array.from($(id).children).forEach((b,i)=>b.setAttribute('aria-pressed',i===n))}
 function calculate(){
  const current=preview&&mode!==2?0:rev,d=drawings[current];
- const data={version:'1.4',unit:'mm',file:names[current],original:names[rev],preview,mode:modes[mode],edges:d.edges,geometry:d.views};
+ const data={version:'1.5',unit:'mm',file:names[current],original:names[rev],preview,mode:modes[mode],edges:d.edges,geometry:d.views};
  if(mode===2){
   if(d.edges.some(e=>e.changed))throw Error('工具试移仅支持与 FB-01 一致的 60 × 40 mm 板框。');
   const question=$('query').value,request=parseRequest(question,true);
@@ -68,7 +68,7 @@ function inspect(p){
   put('fix',preview?'撤销试移':'试移 C1 并复检');$('fix').disabled=!result.after;
  }
 }
-function choose(i){focus=i;draw(report);inspect(report.rows[i]);pressed('results',i)}
+function choose(i){focus=i;draw(report);inspect(report.rows[i]);pressed('results',i);$('board').dispatchEvent(new Event('holechange'))}
 function invalidate(msg){
  $('more').disabled=true;put('more','查看明细');$('outline').hidden=false;put('settingMessage',msg);
  $('sendCmd').disabled=true;put('reply','');
@@ -161,6 +161,7 @@ function openGuard(command=null){
     put('verdict','副本复检通过　·　最小名义余量 '+sign(Math.min(...rows.map(r=>r.gap)))+' mm\n'+name);
     record('副本复检通过 · '+name+' · '+c.id+' '+c.field+' '+c.from+' → '+c.to);
     download.hidden=false;
+    $('guardPanel').dispatchEvent(new Event('verified'));
     download.onclick=()=>{
      if(report!==active)return;
      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([copy],{type:'application/dxf'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
@@ -168,6 +169,7 @@ function openGuard(command=null){
    }catch(e){put('proposal',e.message);record(e.message)}
   };
  }catch(e){put('proposal',e.message)}
+ $('guardPanel').dispatchEvent(new Event('proposalready'));
  $('guardPanel').showModal();
 };
 $('cmd').oninput=()=>put('reply','');

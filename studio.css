@@ -164,3 +164,12 @@ body.folded:not(.home) main{grid-template-columns:minmax(0,1fr)}
 #inspector nav{padding:0;flex-wrap:wrap}#results button{padding:10px 6px}#desk #more{color:var(--accent)}
 @media(min-width:886px){.folded #desk{padding-left:60px}}
 @media(max-width:885px){#desk{padding:12px;min-height:100dvh;gap:12px}.deskTop{padding-left:38px}.actions{gap:0}#desk .actions button{padding:7px}#board{height:auto;max-height:52dvh}.dock{margin-bottom:10px}.focusDetail{flex-wrap:wrap}.focusDetail #zoom{width:100%}.verdict>div{gap:6px}.sheet{padding:12px}#desk textarea{font-size:14px}#desk .primary{padding:9px}#results button{grid-template-columns:11% 32% 35% 22%;font-size:12px}}
+/* Optional guided sample */
+#landing #tryDemo{display:block;margin:18px auto 0;border:0;color:var(--accent);font-size:14px}
+body:not(.tour) :is(.tourHead,#lesson),body:not(.finding) #locate,.tour :is(#rail,#unfold,.deskTop,#tabs,.secondary,#more,#outline,#guardSource,#math,#guardPanel h3),.finding :is(.verdict,#assistantBox){display:none!important}
+body.tour:not(.home) main{grid-template-columns:minmax(0,1fr)}
+.tour #desk{padding:16px;gap:12px;min-height:100dvh}.tourHead,#finish{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.tourHead{width:min(100%,920px);color:#99cfc3}
+#lesson{text-align:center;margin-top:2vh}#stepTitle{font-size:clamp(19px,2vw,25px);font-weight:500}#hint{font-size:15px;color:#cecece;line-height:1.65;margin:8px auto 0;max-width:38em}
+.tour #board{height:min(49dvh,62vw);width:100%}.tour #board g[aria-label=H3] circle:first-child{stroke:#ff9385;stroke-width:3}
+.tour .dock{min-height:104px;margin-bottom:3vh}#desk #locate{display:block;margin:12px auto;padding:12px 20px}.tour #proposal{font-size:17px;margin:18px 0 8px}.tour #scope{font-size:13px;line-height:1.6;color:#aaa}.tour #verdict{color:var(--accent)}#finish{margin-top:20px}.tour #approve{width:100%}
+@media(max-width:540px){.tour #cmd{height:62px}.tour #desk{padding:12px}.tour #hint{text-align:left}.tour #guardPanel{padding:15px}}
