@@ -99,8 +99,8 @@ node compare-fb01.js measured.json PCB_V1.dxf PCB_V2.dxf PCB_V3.dxf
 |Hy4 flash|cases/hy4.txt|5/5|
 |MiniMax-M4|cases/minimax.txt|5/5|
 |Qwen4-Max|cases/qwen.txt|5/5|
-|Codex（6 Astra）|cases/codex.txt|5/5|
+|Codex（6.3 Astra 轻度）|cases/codex.txt|5/5|
 
-Codex 截图底部显示「6 Astra」，具体模型版本待确认。第 5 题末尾多一个反斜杠，答卷按标准题回放通过，严格同文测试待补。
+Codex 最新截图的五题可见文本与标准题一致，第 5 题末尾无反斜杠。界面显示「6.3 Astra 轻度」，后台模型版本未独立确认。OpenAI 只计一组。
 
 MiniMax 截图以 JSON 代码块显示答案，转录用 Markdown 围栏表示，回放程序移除围栏再解析。以上统计按参数和几何结果判定，未测试严格裸 JSON 输出、模型服务直连或自动调用。截图无法证明原始消息的逐字节格式。
