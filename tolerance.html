@@ -1,0 +1,44 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Far Bridge · 装配余量</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f1eb;color:#153b41;font:15px/1.6 system-ui,sans-serif}main{max-width:1060px;margin:auto;padding:30px 20px}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{border-bottom:1px solid #bccac6;padding-bottom:16px}header b{letter-spacing:3px}header span,small,footer{color:#526966;font-size:13px}h1{margin:24px 0 12px;font-size:32px}button,select{cursor:pointer;border:1px solid #bacac5;border-radius:6px;padding:9px 14px;font:inherit;background:white;color:inherit}button[aria-pressed=true],button:hover,#save{background:#16484a;color:white}button:disabled{opacity:.45}nav{justify-content:flex-start;margin-bottom:18px}article,aside{padding:24px;border-radius:14px}article{background:white}aside{background:#10373d;color:#fff;display:flex;flex-direction:column;justify-content:center}section{display:grid;grid-template-columns:1fr 1fr;gap:16px}#fields,.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}label{font-size:14px}input{width:100%;padding:9px;border:1px solid #cbd7d4;border-radius:6px;margin-top:5px;font:16px monospace;color:#10373d}input:disabled{background:#efefec}#status{font-size:23px;font-weight:700}aside small{color:#c4d8d4}strong{display:block;font:700 25px/1.7 monospace}#worst{font:700 clamp(32px,5vw,53px)/1.5 monospace;overflow-wrap:anywhere}#scale{position:relative;margin:22px 0 8px;height:12px;border-radius:6px;background:#35565a}#scale:after{content:'';position:absolute;left:50%;top:-6px;height:24px;width:1px;background:white}#bar{position:absolute;height:100%;border-radius:5px}.sub{margin:18px 0 12px}p{margin:12px 0}footer{margin-top:18px}#source{margin-top:12px}#all{white-space:pre-wrap;color:#b9e2dc;font:14px/1.8 monospace}select{max-width:100%}@media(max-width:760px){section{grid-template-columns:1fr}main{padding:15px}article,aside{padding:18px}h1{font-size:26px}strong{font-size:19px}}
+</style><main><header><b>FAR BRIDGE　/　遥远的桥</b><span>机械审查　·　V0.6　 /　单位 mm</span></header>
+<h1>装配余量分析</h1><nav id="tabs"></nav><section><article><div class="row"><b>尺寸与偏差</b><select id="mode" aria-label="选择案例"></select></div><div id="source"></div><div id="fields"></div><p><small id="note"></small></p><button id="reset">还原本例</button></article>
+<aside aria-live="polite"><div id="status"></div><small class="sub">最不利余量　/　mm</small><div id="worst"></div><div id="scale"><div id="bar"></div></div><div class="row"><small>干涉</small><small>0</small><small>间隙</small></div><div class="pair"><div><small>名义余量</small><strong id="nom"></strong></div><div><small>偏差合计损失</small><strong id="loss"></strong></div></div><p id="tip"></p><div id="all"></div></aside></section>
+<div class="row sub"><b id="formula"></b><button id="save">导出计算报告 ↓</button></div><footer>各偏差按独立上限同时叠加。± 后填写单侧最大偏差，位置误差填写非负上限。所有公差均为演示假设，实际使用请对照图纸。固定基准下的局部检查，未模拟装卸路径、姿态调整或变形。</footer></main>
+<script src="tolerance.js"></script><script src="sample-fb01.js"></script><script>
+const el=id=>document.getElementById(id),fmt=n=>(n>0?'+':'')+n.toFixed(4);
+let key,report;
+function switchTab(k){
+ key=k;for(const b of el('tabs').children)b.setAttribute('aria-pressed',String(b.value===k));
+ el('mode').innerHTML='<option value="risk">风险示例</option><option value="base">正余量示例</option>'+(k==='pin'?'<option value="board">FB-01 四孔回读</option>':'');
+ load();
+}
+function load(){
+ const real=el('mode').value==='board',s=scenarios[key];
+ const values=real?Object.values(boardPins(sample,s.base)[0].inputs):s[el('mode').value];
+ el('fields').replaceChildren();
+ s.fields.forEach((name,i)=>{const label=document.createElement('label'),input=document.createElement('input');label.textContent=name+(real&&[0,4,5].includes(i)?' · H1':'');input.type='number';input.step='any';input.disabled=real&&[0,4,5].includes(i);input.value=+values[i].toFixed(8);label.append(input);el('fields').append(label)});
+ el('source').textContent=real?'EDA 回读孔位及孔径，四孔共用示例销径和偏差。':'可编辑示例 · 调整下方数值即时复核';
+ el('note').textContent={pin:'按孔心和销心的径向偏差上限计算。'+(real?'固定销心依次为 (5,5)、(55,5)、(55,35)、(5,35)。回读坐标精度有限。':'试着将中心偏移 X 改为 0。'),port:'仅检查水平宽度，未检查高度、插入深度或插头外形。',lid:'支柱从内腔底面量至板底，元件高度从板顶量至元件最高点。'}[key];
+ el('formula').textContent={pin:'名义余量 = (孔径 − 销径) ÷ 2 − 中心距',port:'名义余量 = (开窗宽度 − 接口宽度) ÷ 2 − 水平偏移绝对值',lid:'名义余量 = 内腔总高 − 支柱高度 − 板厚 − 元件高度'}[key];update();
+}
+function update(){
+ report=null;el('save').disabled=true;el('all').textContent='';
+ const real=el('mode').value==='board';
+ try{
+  const v=Array.from(el('fields').querySelectorAll('input'),i=>i.valueAsNumber);
+  const rows=real?boardPins(sample,v):[assess(key,v)],r=rows.reduce((a,b)=>a.worst<=b.worst?a:b);
+  const color=r.worst>0?'#8ce0c2':'#ffb172';
+  el('status').textContent=(real?'最小余量 '+r.id+' · ':'')+r.status;el('worst').textContent=fmt(r.worst);el('worst').style.color=color;
+  el('nom').textContent=fmt(r.nominal);el('loss').textContent=r.loss.toFixed(4);
+  const w=49*Math.abs(r.worst)/Math.max(.001,Math.abs(r.nominal),r.loss,Math.abs(r.worst));
+  Object.assign(el('bar').style,{background:color,width:w+'%',left:(r.worst<0?50-w:50)+'%'});
+  el('tip').textContent=r.worst>0?'在所填偏差范围内仍有间隙。':r.worst===0?'极限情况下刚好接触，需保留额外间隙。':'若其他条件不变，需将名义余量增加超过 '+(-r.worst).toFixed(5)+' mm，才能保持正间隙。';
+  if(real)el('all').textContent=rows.map(x=>x.id+'  '+fmt(x.worst)+' mm  '+x.status).join('\n');
+  report={unit:'mm',model:'固定基准，独立极限偏差叠加',source:el('source').textContent,limits:el('note').textContent,assumptions:document.querySelector('footer').textContent,rows};el('save').disabled=false;
+ }catch(e){el('status').textContent='请检查输入';for(const id of ['worst','nom','loss'])el(id).textContent='—';el('bar').style.width='0';el('tip').textContent=e.message}
+}
+el('save').onclick=()=>{if(!report)return;const a=document.createElement('a');a.download='Far-Bridge-'+key+'.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+for(const [k,s] of Object.entries(scenarios)){const b=document.createElement('button');b.value=k;b.textContent=s.title;b.onclick=()=>switchTab(k);el('tabs').append(b)}
+el('fields').oninput=update;el('mode').onchange=load;el('reset').onclick=load;switchTab('pin');
+</script></html>
