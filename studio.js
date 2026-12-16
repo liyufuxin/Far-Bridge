@@ -8,7 +8,7 @@ function record(s){const line=document.createElement('div');line.textContent=new
 function pressed(id,n){Array.from($(id).children).forEach((b,i)=>b.setAttribute('aria-pressed',i===n))}
 function calculate(){
  const current=preview&&mode!==2?0:rev,d=drawings[current];
- const data={version:'1.1',unit:'mm',file:names[current],original:names[rev],preview,mode:modes[mode],edges:d.edges,geometry:d.views};
+ const data={version:'1.2',unit:'mm',file:names[current],original:names[rev],preview,mode:modes[mode],edges:d.edges,geometry:d.views};
  if(mode===2){
   if(d.edges.some(e=>e.changed))throw Error('工具试移仅支持与 FB-01 一致的 60 × 40 mm 板框。');
   const question=$('query').value,request=parseRequest(question,true);
@@ -69,11 +69,13 @@ function inspect(p){
 }
 function choose(i){focus=i;draw(report);inspect(report.rows[i]);pressed('results',i)}
 function invalidate(msg){
+ $('sendCmd').disabled=true;put('reply','');
  $('guardOpen').disabled=true;report=null;$('save').disabled=$('fix').disabled=true;
  for(const id of ['results','board','zoom','focusName','status','metric','info','suggest','outline','count','legend'])put(id,'');
  put('error',msg);put('source','等待有效输入');
 }
 function render(auto=true){
+ put('reply','');$('assistantBox').hidden=mode!==0||preview;$('sendCmd').disabled=false;
  pressed('files',preview&&mode!==2?0:rev);pressed('tabs',mode);
  $('pinFields').hidden=mode===2;$('errors').hidden=mode!==1;
  put('name',names[rev]+(preview?mode===2?' · 试移预览':' → V1 对照':''));
@@ -127,11 +129,12 @@ for(const b of $('tools').children)b.onclick=()=>{
 $('close').onclick=()=>$('dialog').close();render();
 
 $('guardClose').onclick=()=>$('guardPanel').close();
-$('guardOpen').onclick=()=>{
+$('guardOpen').onclick=()=>openGuard();
+function openGuard(command=null){
  if(!report)return;
  const active=report,p=active.rows[focus],dia=active.diameter;
  const origin=preview&&mode!==2?'V1 对照':rev===3?'导入原图':'内置几何样例';
- put('guardSource',`${origin}　·　${active.file}　/　${p.id}　/　${active.mode}　·　mm`);
+ put('guardSource',(command?'指令「'+command.raw+'」 · ':'')+`${origin}　·　${active.file}　/　${p.id}　/　${active.mode}　·　mm`);
  put('math',mode===2?`侧隙取螺钉头与工具侧隙的较小值\nmin(${sign(p.headGap)}, ${sign(p.side)}) = ${sign(p.value)}　要求 ≥ ${active.scene.gap}，接触不通过`:
  `径向余量 = (孔径 − 销径) ÷ 2 − 孔销中心距\n(${(2*p.r).toFixed(3)} − ${dia.toFixed(3)}) ÷ 2 − ${Math.hypot(p.dx,p.dy).toFixed(3)} = ${sign(p.gap)}`+(p.extreme?`\n扣除极限损失 ${p.extreme.loss.toFixed(3)} 后为 ${sign(p.value)}`:''));
  put('scope',mode===2?active.assumptions:'按 FB-01 固定销心检查。副本仅核对板框、四孔及名义间隙，未验证制造公差、元件、外壳或装卸路径。');
@@ -150,7 +153,7 @@ $('guardOpen').onclick=()=>{
    try{
     if(report!==active)throw Error('输入已变化，请重新检查。');
     const {copy,rows}=bridgeGuard.create(src,sample,dia);
-    active.guard={origin,edit:c,verified:rows,output:name,scope:$('scope').textContent};
+    active.guard={command,origin,edit:c,verified:rows,output:name,scope:$('scope').textContent};
     put('verdict','副本复检通过　·　最小名义余量 '+sign(Math.min(...rows.map(r=>r.gap)))+' mm\n'+name);
     record('副本复检通过 · '+name+' · '+c.id+' '+c.field+' '+c.from+' → '+c.to);
     download.hidden=false;
@@ -162,4 +165,20 @@ $('guardOpen').onclick=()=>{
   };
  }catch(e){put('proposal',e.message)}
  $('guardPanel').showModal();
+};
+$('cmd').oninput=()=>put('reply','');
+$('cmd').onkeydown=e=>{if(!e.isComposing&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('sendCmd').click()}};
+$('sendCmd').onclick=()=>{
+ if(!report||mode!==0||preview)return;
+ try{
+  const raw=$('cmd').value.trim(),cmd=repairIntent(raw);
+  const target=cmd.id?report.rows.findIndex(p=>p.id===cmd.id):report.rows.reduce((j,p,i)=>p.value<report.rows[j].value?i:j,0);
+  if(cmd.action==='inspect'){
+   choose(target);const p=report.rows[target];put('reply',`${cmd.id?'':'最小余量在 '}${p.id} · ${p.status}，${sign(p.value)} mm。仅检查，未修改。`);return;
+  }
+  const src=rev===3?importedText:bridgeGuard.demo(drawings[rev]);
+  const c=bridgeGuard.plan(src,sample,report.diameter);matchRepair(cmd,c);
+  choose(report.rows.findIndex(p=>p.id===c.id));put('reply',`${c.id} · ${c.field} ${c.from} → ${c.to} mm，原图保留。`);
+  record('中文修图 · '+raw);openGuard({raw,...cmd});
+ }catch(e){put('reply',e.message);record('未执行 · '+e.message)}
 };

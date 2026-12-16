@@ -87,3 +87,8 @@ header{height:auto;padding:10px;flex-wrap:wrap}
 #math{background:#17181a;border-radius:8px;padding:12px;font-variant-numeric:tabular-nums}
 #verdict{color:var(--mint);margin-bottom:12px}
 #download,#approve{width:100%}
+#assistantBox{padding:12px 0 0;margin-top:12px;border-top:1px solid var(--line)}
+#assistantBox strong{font-size:14px}
+#cmd{margin:8px 0 4px;display:block}
+#reply{color:var(--gold);overflow-wrap:anywhere}
+#inspector h4{margin-top:14px}
