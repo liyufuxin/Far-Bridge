@@ -87,9 +87,9 @@ node compare-fb01.js measured.json PCB_V1.dxf PCB_V2.dxf PCB_V3.dxf
 
 统一回放基线为 `48ecc40`。WorkBuddy 截图显示 DeepSeek-V4.1-Flash，按截图转录的五题答案全部符合预期。运行 `node replay.js cases/deepseek-flash.txt DeepSeek DeepSeek-V4.1-Flash` 可重算。H3 前两题分别向左试移 C1 1.5 mm 和 0.5 mm，复检最小侧隙均约 +0.501 mm。第三题初检通过，后两题保留缺项和歧义。模型只提取尺寸，几何计算由本地程序完成。此记录为人工转录回放，不代表已直接接通模型 API 或赛事认定。
 
-### 五组 WorkBuddy 答卷汇总
+### 七组答卷汇总
 
-运行 `node replay-all.js`，用同一套五题和 FB-01 参数复核全部转录。五个标签均来自 WorkBuddy 截图。截图留存本地，仓库只包含数字答卷与复现程序。全部使用 48ecc40 的回放逻辑，模型负责提取参数，Far Bridge 执行四孔检查与试移复检。
+运行 `node replay-all.js`，用同一套五题和 FB-01 参数复核全部转录。前五组来自 WorkBuddy，另两组来自千问与 Codex。截图留存本地，仓库只包含数字答卷与复现程序。全部使用 48ecc40 的回放逻辑，模型负责提取参数，Far Bridge 执行四孔检查与试移复检。
 
 |模型标签|转录文件|符合预期|
 |---|---|---:|
@@ -98,5 +98,9 @@ node compare-fb01.js measured.json PCB_V1.dxf PCB_V2.dxf PCB_V3.dxf
 |Kimi-K3.1-Pro|cases/kimi.txt|5/5|
 |Hy4 flash|cases/hy4.txt|5/5|
 |MiniMax-M4|cases/minimax.txt|5/5|
+|Qwen4-Max|cases/qwen.txt|5/5|
+|Codex（6 Astra）|cases/codex.txt|5/5|
+
+Codex 截图底部显示「6 Astra」，具体模型版本待确认。第 5 题末尾多一个反斜杠，答卷按标准题回放通过，严格同文测试待补。
 
 MiniMax 截图以 JSON 代码块显示答案，转录用 Markdown 围栏表示，回放程序移除围栏再解析。以上统计按参数和几何结果判定，未测试严格裸 JSON 输出、模型服务直连或自动调用。截图无法证明原始消息的逐字节格式。
