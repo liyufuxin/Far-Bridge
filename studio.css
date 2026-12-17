@@ -173,3 +173,43 @@ body.tour:not(.home) main{grid-template-columns:minmax(0,1fr)}
 .tour #board{height:min(49dvh,62vw);width:100%}.tour #board g[aria-label=H3] circle:first-child{stroke:#ff9385;stroke-width:3}
 .tour .dock{min-height:104px;margin-bottom:3vh}#desk #locate{display:block;margin:12px auto;padding:12px 20px}.tour #proposal{font-size:17px;margin:18px 0 8px}.tour #scope{font-size:13px;line-height:1.6;color:#aaa}.tour #verdict{color:var(--accent)}#finish{margin-top:20px}.tour #approve{width:100%}
 @media(max-width:540px){.tour #cmd{height:62px}.tour #desk{padding:12px}.tour #hint{text-align:left}.tour #guardPanel{padding:15px}}
+/* View controls are separate from the three inspection modes. */
+#viewport{min-width:0;grid-template-columns:minmax(0,1fr);align-content:center;position:relative}
+#modelArea{width:100%;height:clamp(245px,calc(100dvh - 415px),790px);position:relative;overflow:hidden;touch-action:none;user-select:none;cursor:grab}
+#modelArea #board,#modelArea #solid{display:block;width:100%;height:100%;max-height:none;max-width:none;transform-origin:50% 50%}
+#modelArea.dragging,#modelArea.dragging *{cursor:grabbing!important}
+#modelArea svg [data-net]:not([data-net=""]){cursor:pointer}
+#modelArea svg g[role]:hover circle:first-child{stroke:var(--accent)}
+#viewControls,.viewSet,.copperTools,#layerList,#dimLabel{display:flex;align-items:center;justify-content:center;gap:5px}
+#viewControls,.copperTools,#layerList{flex-wrap:wrap;max-width:100%}
+#viewControls{gap:9px}#viewControls svg{display:block;width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#viewControls .viewSet{gap:2px;background:#212222;padding:2px;border-radius:9px}
+#desk #viewport button,#desk #viewport select{display:flex;align-items:center;gap:6px;padding:6px 9px;min-height:32px;font:500 13px/1.25 'Segoe UI','Microsoft YaHei UI',sans-serif;color:#b9bfbd;cursor:pointer;border:1px solid transparent}
+#desk #viewport select{border-color:#3b3f3e;background:#202221;border-radius:8px;min-width:0;max-width:160px;padding-right:4px}
+#desk #viewport button:hover{background:#303534;color:white}
+#desk #viewport button[aria-pressed=true]{color:#9ae0d1;background:#24403b}
+#desk #viewport #parts[aria-pressed=true]{background:transparent}
+#parts i{height:13px;width:23px;border-radius:12px;background:#606563;padding:2px}
+#parts i:before{content:'';display:block;width:9px;height:9px;border-radius:100%;background:white}
+#parts[aria-pressed=true] i{background:#268374}#parts[aria-pressed=true] i:before{margin-left:10px}
+#desk #viewport button:disabled{opacity:.44;cursor:default}
+#desk #viewport #larger,#desk #viewport #smaller{font-size:17px;line-height:1;padding:5px 9px}
+#viewNote,#copperNote,#loadNotice{display:block;text-align:center;max-width:100%;overflow-wrap:anywhere;line-height:1.6;color:#9aa7a4}
+#copperPanel{max-width:100%;padding-top:7px}#viewNote:empty,#loadNotice:empty{display:none}
+#copperNote{padding-top:5px;color:#afbcba}#loadNotice,#overlayWarning{color:var(--red)}
+#layerList button:not(:first-child):before{content:'';width:7px;height:7px;background:var(--wire);border-radius:50%}
+#desk #layerList button[aria-pressed=true]{box-shadow:inset 0 -2px 0 var(--wire,#72bfae)}
+#dimLabel{font-size:12px;color:#b1b7b6;margin:0 5px}#dimLayers{width:68px;padding:0}#dimAmount{min-width:29px}
+#pcbSettings{border-top:1px solid var(--line);margin-top:20px;overflow-wrap:anywhere}
+#pcbSettings h4{margin-top:16px}#pcbSettings button{font-size:13px}#overlayInfo{font-size:13px}
+body:not(.tour) #desk{gap:10px;padding-top:12px;padding-bottom:10px}
+body:not(.tour) .dock{margin-bottom:0}
+.tour #modelArea{height:min(49dvh,62vw);cursor:default;touch-action:auto}
+body.wideView{overflow:hidden}.wideView #viewport{position:fixed;inset:0;height:100dvh;background:#181a19;z-index:10;display:flex;flex-direction:column;align-items:center;padding:14px 12px;gap:6px;overflow:auto}
+.wideView #modelArea{flex:1;height:auto;min-height:180px}
+@media(max-width:885px){#viewControls{gap:4px}#desk #viewport button,#desk #viewport select{padding:5px 6px;font-size:12px;gap:4px}#modelArea{height:clamp(220px,min(72vw,46dvh),600px)}}
+@media(max-width:540px){#viewNote,#copperNote{font-size:11px}#desk #viewport #larger,#desk #viewport #smaller{padding:5px 6px}#viewControls #parts svg,#viewControls #xray svg{display:none}#desk #viewport #expandBoard{padding:4px}#viewControls .viewSet{gap:0}#viewControls{gap:2px}.viewSet #homeView{padding-left:3px!important;padding-right:3px!important}#layerList{gap:1px}#copperPanel{padding-top:4px}#dimLabel{gap:1px}#dimLayers{width:54px}}
+
+#lens{position:absolute;z-index:2;transform:translate(-50%,-50%);width:min(240px,65vw,31vh);aspect-ratio:1;border:2px solid #97d9c8;overflow:hidden;pointer-events:none;border-radius:50%;box-shadow:0 6px 32px #000a;background:#191919}
+#lensGraphic{width:100%;height:100%;display:block}#lens>span{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);border-radius:12px;color:#bfe6db;background:#16201eeb;padding:2px 9px;font-size:12px;white-space:nowrap}
+#viewport:has(#lens:not([hidden])) #modelArea,#viewport:has(#lens:not([hidden])) #modelArea *{cursor:crosshair}

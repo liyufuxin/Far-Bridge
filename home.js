@@ -87,5 +87,9 @@
  $('guardClose').onclick=()=>root.classList.contains('complete')?leave():panel.close();
  panel.addEventListener('cancel',e=>{if(root.classList.contains('complete')){e.preventDefault();leave()}});
  document.addEventListener('keydown',e=>{if(saved&&e.key==='Escape'&&!panel.open)leave()});
- setTask(0);screen(location.hash!=='#workbench');if(location.hash==='#demo')begin();
+ setTask(0);screen(!['#workbench','#3d','#xray'].includes(location.hash));
+ if(location.hash==='#demo')begin();
+ if(location.hash==='#3d'||location.hash==='#xray'){
+  selectFile(0);$(location.hash==='#3d'?'space':'xray').click();
+ }
 })();

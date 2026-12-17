@@ -44,4 +44,4 @@ function compareOutline(data,text){
   return {name,pcb:ref[i],cad:actual[i],delta,changed:Math.abs(delta)>.002};
  });
 }
-if(typeof module!=='undefined')module.exports={compareOutline};
+if(typeof module!=='undefined')module.exports={compareOutline,bounds};

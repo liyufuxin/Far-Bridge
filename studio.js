@@ -8,7 +8,7 @@ function record(s){const line=document.createElement('div');line.textContent=new
 function pressed(id,n){Array.from($(id).children).forEach((b,i)=>b.setAttribute('aria-pressed',i===n))}
 function calculate(){
  const current=preview&&mode!==2?0:rev,d=drawings[current];
- const data={version:'1.5',unit:'mm',file:names[current],original:names[rev],preview,mode:modes[mode],edges:d.edges,geometry:d.views};
+ const data={version:'1.6',unit:'mm',file:names[current],original:names[rev],preview,mode:modes[mode],edges:d.edges,geometry:d.views};
  if(mode===2){
   if(d.edges.some(e=>e.changed))throw Error('工具试移仅支持与 FB-01 一致的 60 × 40 mm 板框。');
   const question=$('query').value,request=parseRequest(question,true);
@@ -28,13 +28,15 @@ function calculate(){
 const circle=(x,y,r,fill,stroke='none',extra='')=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="2" ${extra}/>`;
 const text=(x,y,t,fill='#b7b9bc',size=16)=>`<text x="${x}" y="${y}" text-anchor="middle" fill="${fill}" font-size="${size}" font-family="Consolas,monospace">${t}</text>`;
 function draw({edges,rows,diameter,scene}){
+ const view=bridgeView.update();
  const [l,r,b,t,w,h]=edges.map(e=>e.cad),x0=Math.min(l,0,...rows.map(p=>p.x-p.r)),x1=Math.max(r,60,...rows.map(p=>p.x+p.r)),y0=Math.min(b,0,...rows.map(p=>p.y-p.r)),y1=Math.max(t,40,...rows.map(p=>p.y+p.r));
  const s=Math.min(570/(x1-x0),380/(y1-y0)),X=x=>345+(x-(x0+x1)/2)*s,Y=y=>235-(y-(y0+y1)/2)*s;
  const label=$('labels').checked,ref=$('ref').checked;
  let svg=`<defs><pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="0.8" fill="#40504e"/></pattern></defs><rect x="${X(l)}" y="${Y(t)}" width="${w*s}" height="${h*s}" fill="#263936" stroke="${edges.some(e=>e.changed)?bad:"#7fa698"}" stroke-width="2"/><rect x="${X(l)}" y="${Y(t)}" width="${w*s}" height="${h*s}" fill="none"/>`;
  if(ref)svg+=`<rect x="${X(0)}" y="${Y(40)}" width="${60*s}" height="${40*s}" stroke="#98b9ce" fill="none" stroke-dasharray="6 6"/>`;
  if(label)svg+=`<path d="M${X(l)} 33v-15v8H${X(r)}v-8v15M39 ${Y(b)}h-16h8V${Y(t)}h-8h16" stroke="#72777c" fill="none"/><rect x="289" y="10" width="112" height="28" fill="#191919"/>`+text(345,31,w.toFixed(2)+' mm')+`<g transform="translate(31 235) rotate(-90)"><rect x="-55" y="-13" width="110" height="27" fill="#191919"/>${text(0,5,h.toFixed(2)+' mm')}</g>`;
- svg+=`<g transform="translate(345 222) scale(${s/10})" opacity=".85"><path d="M-150 0H150L100 -40H-100L-150 0M-100 0V-40L-50 0L0 -40L50 0L100 -40V0M0 0V-40M-100 0V12M100 0V12" stroke="${gold}" fill="none" stroke-width="3"/>${text(0,48,'F A R   B R I D G E   /   FB-01',gold,17)}</g>`;
+ if(view.board)svg+=bridgeView.art(view,X(0),Y(0),s);
+ else if(view.tour)svg+=`<g transform="translate(345 222) scale(${s/10})" opacity=".85"><path d="M-150 0H150L100 -40H-100L-150 0M-100 0V-40L-50 0L0 -40L50 0L100 -40V0M0 0V-40M-100 0V12M100 0V12" stroke="${gold}" fill="none" stroke-width="3"/>${text(0,48,'F A R   B R I D G E   /   FB-01',gold,17)}</g>`;
  rows.forEach((p,i)=>{
   const x=X(p.x),y=Y(p.y),ink=color(p),size=Math.max(28,s*p.r+10);
   svg+=`<g role="button" tabindex="0" aria-label="${p.id}">`+circle(x,y,size,'transparent',i===focus?ink:'none')+circle(x,y,p.r*s,'#191919',ink);
@@ -43,8 +45,9 @@ function draw({edges,rows,diameter,scene}){
   if(label)svg+=text(x+(x>345?-54:54),y+6,p.id,ink,20);
   svg+='</g>';
  });
- if(scene){const v=scene.v;svg+=circle(X(v.x),Y(v.y),s*v.r,gold,'#ffe1ad')+text(X(v.x),Y(v.y)+5,'C1','#16313a')}
+ if(scene&&view.parts){const v=scene.v;svg+=circle(X(v.x),Y(v.y),s*v.r,gold,'#ffe1ad')+text(X(v.x),Y(v.y)+5,'C1','#16313a')}
  $('board').innerHTML=svg;
+ bridgeView.refresh();
  $('board').querySelectorAll('g[role]').forEach((g,i)=>{g.onclick=()=>choose(i);g.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();choose(i)}}});
 }
 function inspect(p){
@@ -70,6 +73,7 @@ function inspect(p){
 }
 function choose(i){focus=i;draw(report);inspect(report.rows[i]);pressed('results',i);$('board').dispatchEvent(new Event('holechange'))}
 function invalidate(msg){
+ bridgeView.clear();
  $('more').disabled=true;put('more','查看明细');$('outline').hidden=false;put('settingMessage',msg);
  $('sendCmd').disabled=true;put('reply','');
  $('guardOpen').disabled=true;report=null;$('save').disabled=$('fix').disabled=true;
@@ -118,7 +122,7 @@ $('file').onchange=async e=>{
   const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await f.arrayBuffer());if(token!==serial)return;
   $('guardPanel').close();const d=resolveDrawing(sample,text);
   if(d.views.some(p=>Math.max(Math.abs(p.x),Math.abs(p.y),p.r)>1e5)||d.edges.some(e=>Math.abs(e.cad)>1e5))throw Error('尺寸超出工作台范围');
-  importedText=text;drawings[3]=d;names[3]=f.name;put('custom',f.name);$('custom').hidden=false;mode=0;selectFile(3);
+  bridgeView.forgetImport();importedText=text;drawings[3]=d;names[3]=f.name;put('custom',f.name);$('custom').hidden=false;mode=0;selectFile(3);
  }catch(err){if(token===serial){invalidate('导入失败，请重新选择图纸。');put('error','导入失败，请重新选择图纸。'+err.message);record('导入失败 · '+err.message)}}
 };
 $('save').onclick=()=>{
