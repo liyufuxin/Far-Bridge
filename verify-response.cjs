@@ -4,7 +4,7 @@ const version=require('./version'),{b,A,a,mate}=require('./cases.cjs');
 const check=require('./check-proposal'),task=require('./case-task')(a);
 const digest=s=>crypto.createHash('sha256').update(s).digest('hex');
 const read=p=>fs.readFileSync(path.join(__dirname,p));
-const steps={version,suite:'FB20-CASE-A-r1',taskSHA256:digest(task),pcbSHA256:digest(read('examples/demo.epru')),caseSHA256:digest(read('examples/Case-A.dxf'))};
+const steps={version,suite:'FB20-CASE-A-r2',taskSHA256:digest(task),pcbSHA256:digest(read('examples/demo.epru')),caseSHA256:digest(read('examples/Case-A.dxf'))};
 function verify(raw){return {...steps,answerSHA256:digest(raw),...check(raw,b,A,mate)}}
 module.exports={steps,task,verify};
 if(require.main===module){

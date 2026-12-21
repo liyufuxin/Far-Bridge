@@ -10,7 +10,7 @@ function record(s){const line=document.createElement('div');line.textContent=new
 function pressed(id,n){Array.from($(id).children).forEach((b,i)=>b.setAttribute('aria-pressed',i===n))}
 function calculate(){
  const current=preview&&mode!==2?0:rev,d=drawings[current];
- const data={version:FB_VERSION,outline:d.outline||contour.box(d.edges.map(e=>e.cad)),reference:d.reference||contour.box([0,60,0,40]),curved:!!d.curved,unit:'mm',file:names[current],original:names[rev],preview,mode:modes[mode],edges:d.edges,geometry:d.views};
+ const data={version:FB_VERSION,...(d.cutouts?.length?{cutouts:d.cutouts}:{}),outline:d.outline||contour.box(d.edges.map(e=>e.cad)),reference:d.reference||contour.box([0,60,0,40]),curved:!!d.curved,unit:'mm',file:names[current],original:names[rev],preview,mode:modes[mode],edges:d.edges,geometry:d.views};
  if(d.outlineOnly)return {...data,standalone:d.standalone,outlineOnly:true,mode:d.standalone?'板图预览':'轮廓预览',...(d.standalone?{drills:d.drills,circle:d.circle}:{}),assumptions:d.standalone?'按已读图元预览。金属化通孔焊盘不自动视为安装孔，不推断定位销。':'仅预览单一外形和可识别圆孔，不推断定位销。',rows:d.views.map(p=>({...p,fail:p.wall<=.00081}))};
  if(mode===2){
   if(d.edges.some(e=>e.changed)||current===4||d.outline&&!contour.same(d.outline,contour.box([0,60,0,40])))throw Error('工具试移仅支持与 FB-01 一致的 60 × 40 mm 板框。');
@@ -37,7 +37,8 @@ function draw({edges,rows,diameter,scene}){
  const s=Math.min(570/(x1-x0),380/(y1-y0)),X=x=>345+(x-(x0+x1)/2)*s,Y=y=>235-(y-(y0+y1)/2)*s;
  const label=$('labels').checked,ref=$('ref').checked;
  const poly=pts=>pts.map(([x,y])=>X(x)+','+Y(y)).join(' ');
- let svg='<polygon id="boardFace" points="'+poly(report.outline)+'" fill="#263936" stroke="'+(!report.outlineOnly&&edges.some(e=>e.changed)?bad:'#7fa698')+'" stroke-width="2"/>';
+ const face=contour.facePath(report.outline,view.board?.cutouts,X,Y);
+ let svg='<path id="boardFace" fill-rule="evenodd" d="'+face+'" fill="#263936" stroke="'+(!report.outlineOnly&&edges.some(e=>e.changed)?bad:'#7fa698')+'" stroke-width="2"/>';
  if(ref&&!report.outlineOnly&&edges.some(e=>e.changed))svg+='<polygon points="'+poly(report.reference)+'" stroke="#98b9ce" fill="none" stroke-dasharray="6 6"/>';
  if(label)svg+=`<path d="M${X(l)} 33v-15v8H${X(r)}v-8v15M39 ${Y(b)}h-16h8V${Y(t)}h-8h16" stroke="#72777c" fill="none"/><rect x="289" y="10" width="112" height="28" fill="#191919"/>`+text(345,31,w.toFixed(2)+' mm')+`<g transform="translate(31 235) rotate(-90)"><rect x="-55" y="-13" width="110" height="27" fill="#191919"/>${text(0,5,h.toFixed(2)+' mm')}</g>`;
  if(view.board)svg+=bridgeView.art(view,X(0),Y(0),s);
@@ -78,7 +79,7 @@ function inspect(p){
   put('fix',preview?'撤销试移':'试移 C1 并复检');$('fix').disabled=!result.after;
  }
 }
-function choose(i){focus=i;draw(report);if(report.outlineOnly){const row=report.rows[i];put('metric',row?row.id+' 孔边到板边 '+sign(row.wall)+' mm':report.standalone?'':'仅预览轮廓');$('metric').style.color=row?.fail?bad:good;return}inspect(report.rows[i]);pressed('results',i);$('board').dispatchEvent(new Event('holechange'))}
+function choose(i){focus=i;draw(report);if(report.outlineOnly){const row=report.rows[i];put('metric',row?row.id+(row.nearestCutout?' 孔边到镂空 '+row.nearestCutout+' 边缘 ':' 孔边到外框 ')+sign(row.wall)+' mm':report.standalone?'':'仅预览轮廓');$('metric').style.color=row?.fail?bad:good;return}inspect(report.rows[i]);pressed('results',i);$('board').dispatchEvent(new Event('holechange'))}
 function invalidate(msg){
  document.dispatchEvent(new Event('bridge-invalid'));
  bridgeView.clear();
@@ -103,8 +104,8 @@ function render(auto=true){
   const {rows,edges}=report,diff=edges.filter(e=>e.changed),fails=rows.filter(r=>r.fail);
   if(only){
    $('assistantBox').hidden=true;$('sendCmd').disabled=true;put('focusName','');put('status','');$('results').replaceChildren();
-   const outlineText=report.standalone?[(report.circle?'圆板 Ø'+report.edges[4].cad.toFixed(2)+' mm':report.curved?'弧线已近似':'板图预览'),rows.length?rows.length+' 个非金属化圆孔':'',report.drills?.round?report.drills.round+' 个金属化圆孔':'',report.drills?.slot?report.drills.slot+' 个金属化槽孔':'','未套用定位销'].filter(Boolean).join(' · '):(report.curved?'弧线已近似 · ':'')+'轮廓预览 · '+rows.length+' 个 H 编号孔 · 未匹配 H1–H4 定位模板';
-   put('outline',outlineText+(fails.length?' · '+fails.length+' 个孔距板边不足':''));$('outline').hidden=false;$('outline').style.color=fails.length?bad:'#a2b8b3';
+   const outlineText=report.standalone?[(report.circle?'圆板 Ø'+report.edges[4].cad.toFixed(2)+' mm':report.curved?'弧线已近似':'板图预览'),report.cutouts?.length?report.cutouts.length+' 个板内镂空':'',rows.length?rows.length+' 个非金属化圆孔':'',report.drills?.round?report.drills.round+' 个金属化圆孔':'',report.drills?.slot?report.drills.slot+' 个金属化槽孔':'','未套用定位销'].filter(Boolean).join(' · '):(report.curved?'弧线已近似 · ':'')+'轮廓预览 · '+rows.length+' 个 H 编号孔 · 未匹配 H1–H4 定位模板';
+   put('outline',outlineText+(fails.length?' · '+fails.length+' 个孔距板框或镂空边缘不足':''));$('outline').hidden=false;$('outline').style.color=fails.length?bad:'#a2b8b3';
    choose(Math.max(0,rows.findIndex(p=>p.fail)));record(report.file+' · '+$('outline').textContent);return;
   }
   put('outline',diff.length?'与基准板框差异　'+diff.map(e=>e.delta==null?e.name:e.name+sign(e.delta)).join(' / '):'轮廓吻合');$('outline').style.color=diff.length?bad:good;
@@ -161,9 +162,12 @@ async function importDrawing(f,count=1){
     scope:pkg.placement?'选中 PCB 的解析文本，不含工程内其他文档和封装库':'所选板图文件字节'};
    pcb.notes.unshift(...pkg.notes);pcb.entry=pkg.entry||null;pcb.packageName=pkg.packageName||null;
    const edges=[...box,box[1]-box[0],box[3]-box[2]].map((cad,i)=>({name:['左边','右边','下边','上边','宽度','高度'][i],cad,changed:false,pcb:cad,delta:0}));
-   const views=pcb.mounting.map(p=>({...p,wall:contour.signed(outline,[p.x,p.y])-p.r}));
+   const views=pcb.mounting.map(p=>{
+    const {gap,cutout}=contour.materialGap(outline,pcb.cutouts,[p.x,p.y],p.r);
+    return {...p,wall:gap,...(cutout?{nearestCutout:cutout}:{})};
+   });
    const drills={round:0,slot:0};for(const p of pcb.pads)if(p.drill)drills[p.drill.slot?'slot':'round']++;
-   drawings[3]={outlineOnly:true,standalone:true,curved:pcb.curved,circle:!!pcb.circle,drills,edges,views,outline,reference:outline};
+   drawings[3]={outlineOnly:true,standalone:true,curved:pcb.curved,circle:!!pcb.circle,drills,edges,views,outline,cutouts:pcb.cutouts,reference:outline};
    const title=pkg.placement?.title||f.name;bridgeView.forgetImport(pcb,title);importedText='';names[3]=title;put('custom',title);$('custom').hidden=false;mode=0;selectFile(3);if(report)bridgeView.networkView();return report;
   }
   if(f.size>10485760)throw Error('请使用 10 MB 以内的文本 DXF');

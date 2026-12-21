@@ -63,6 +63,44 @@ const bridgeCopper=(()=>{
    const coords=[];for(const o of rows('LINE'))for(const [x,y] of [[o.startX,o.startY],[o.endX,o.endY]])if(Number.isFinite(x)&&Number.isFinite(y))coords.push([mm(x),mm(y)]);
    return !coords.length||coords.every(([x,y])=>inside(x,y));
   }
+ // Professional PCB records store routed openings as solid, netless multi-layer fills.
+ // A copper pour, graphics on other layers and an open/ambiguous contour are not cuts.
+ function readCutouts(fills,layers,outline,shape){
+  const cutouts=[],boxes=[],multi=layers.filter(l=>l.layerId===12);
+  let rejected=0,handled=0,budget=8192;
+  const outerBox=shape.bounds(outline);
+  function intersects(a,b){
+   for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++){
+    if(shape.intersect(a[i],a[(i+1)%a.length],b[j],b[(j+1)%b.length]))return true;
+   }
+   return false;
+  }
+  for(const f of fills){
+   if(f.layerId!==12||multi.length!==1||multi[0].layerType!=='MULTI'||f.fillStyle!=='SOLID'||f.netName||
+      f.isBridgingCopper||f.preNet||(f.networkList!=null&&(!Array.isArray(f.networkList)||f.networkList.length)))continue;
+   handled++;
+   try{
+    if(handled>512||!Array.isArray(f.path)||f.path.length!==1||!Array.isArray(f.path[0])||budget<=0||cutouts.length>=256)throw Error();
+    const path=f.path[0];
+    if(path.length>8192)throw Error();
+    const ring=shape.fromPCB(path,mm);
+    budget-=ring.length;
+    const box=shape.bounds(ring),[l,r,b,t]=box;
+    if(budget<0||l<=outerBox[0]||r>=outerBox[1]||b<=outerBox[2]||t>=outerBox[3]||
+       shape.signed(outline,ring[0])<=0||intersects(ring,outline))throw Error();
+    // Prevent overlapping or nested records from toggling solid islands back on.
+    let duplicate=false;
+    for(let i=0;i<cutouts.length;i++){
+     const [x,u,y,v]=boxes[i];if(r<x||u<l||t<y||v<b)continue;
+     const other=cutouts[i];
+     if(shape.same(other,ring)){duplicate=true;break}
+     if(shape.signed(other,ring[0])>=0||shape.signed(ring,other[0])>=0||intersects(ring,other))throw Error();
+    }
+    if(!duplicate){cutouts.push(ring);boxes.push(box)}
+   }catch{rejected++}
+  }
+  return {cutouts,rejected,handled};
+ }
  function parse(text,edges=[0,60,0,40],expected,standalone=false,placement=null){
   const live=new Map();
   for(const line of text.replace(/^\uFEFF/,'').trim().split(/\r?\n/)){
@@ -129,6 +167,8 @@ const bridgeCopper=(()=>{
    if(o.layerId===3&&Array.isArray(o.path)&&o.path[2]==='L'&&o.path.length>=5&&o.path.length%2===1&&o.path.filter((_,i)=>i!==2).every(Number.isFinite))silk.push({w:size(o.width),points:o.path.filter((_,i)=>i!==2).map(mm)});
   }
   for(const o of rows('STRING'))if(o.layerId===3&&!o.angle&&!o.mirror)letters.push({x:mm(o.x),y:mm(o.y),h:size(o.fontSize),text:String(o.text).slice(0,80)});
+  const multiFills=rows('FILL');
+  const {cutouts,rejected,handled}=readCutouts(multiFills,rows('LAYER'),points,shape);
   const omitted={},omit=(kind,n)=>{if(n)omitted[kind]=n};
   omit('其他走线或焊盘',skipped);omit('弧线',rows('ARC').length);
   const pours=rows('POUR').filter(o=>byLayer(o.layerId)&&o.netName).map(o=>({layer:o.layerId,net:net(o)}));
@@ -157,7 +197,8 @@ const bridgeCopper=(()=>{
   const unresolvedPours=records.filter(r=>r.type==='POUR'&&byLayer(r.obj.layerId)&&r.obj.netName&&!seenPouredIds.has(String(r.id))).length;
   omit('铺铜填充异常或缺失',invalidFills+unresolvedPours);
   omit('图像',rows('IMAGE').length);
-  omit('其他铺铜记录',records.filter(r=>['LAYER_FILL','FILL','COPPERZONE','COPPERFILLED'].includes(r.type)).length);
+  omit('未解析的多层开槽轮廓',rejected);
+  omit('其他填充记录',records.filter(r=>['LAYER_FILL','FILL','COPPERZONE','COPPERFILLED'].includes(r.type)).length-handled);
   omit('未关联封装',placement?placement.unknown:rows('COMPONENT').length);
   skipped=Object.values(omitted).reduce((s,v)=>s+v,0);
   requireShape(lines.length>0&&lines.length+pads.length+vias.length<=15000,'需要可读的铜层直线，当前最多预览 15000 个铜图元');
@@ -165,7 +206,7 @@ const bridgeCopper=(()=>{
   const used=new Set([...lines,...pads,...filled].map(o=>o.layer));if(pads.some(o=>o.drill)){used.add(1);used.add(2)}
   const mounting=standalone?lands.filter(o=>o.hole&&!o.plated&&!o.netName&&o.hole.holeType==='ROUND'&&!o.padOffsetX&&!o.padOffsetY).map((o,i)=>({id:/^H[0-9]{1,5}$/.test(o.num)?o.num:'P'+(i+1),x:mm(o.centerX),y:mm(o.centerY),r:size(o.hole.width)/2})):[];
   if(standalone)requireShape(mounting.length<=500,'非金属化孔过多');
-  return {...(skipped?{omitted}:{}),...(pours.length?{pours}:{}),...(filled.length?{filled}:{}),...(fillContours?{fillContours}:{}),...(standalone?{outline:points,mounting,circle:p?.[0]==='CIRCLE',curved:outlineKind==='assembled'||p?.includes('ARC')||p?.[0]==='CIRCLE'}:{}),layers:layers.filter(o=>used.has(o.id)).sort((a,b)=>(a.id===2?999:a.id)-(b.id===2?999:b.id)),lines,pads,vias,silk,letters,skipped,thickness:stack>.05&&stack<=10?+stack.toFixed(3):null};
+  return {...(cutouts.length?{cutouts}:{}),...(skipped?{omitted}:{}),...(pours.length?{pours}:{}),...(filled.length?{filled}:{}),...(fillContours?{fillContours}:{}),...(standalone?{outline:points,mounting,circle:p?.[0]==='CIRCLE',curved:outlineKind==='assembled'||p?.includes('ARC')||p?.[0]==='CIRCLE'}:{}),layers:layers.filter(o=>used.has(o.id)).sort((a,b)=>(a.id===2?999:a.id)-(b.id===2?999:b.id)),lines,pads,vias,silk,letters,skipped,thickness:stack>.05&&stack<=10?+stack.toFixed(3):null};
  }
  function lesson(base){
   const lines=base.lines.filter(o=>!['CC1','CC2'].includes(o.net)&&(o.net!=='VBUS5'||(o.y>=4.1&&o.v>=4.1&&o.x<32&&o.u<32))),vias=[];

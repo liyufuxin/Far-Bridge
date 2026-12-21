@@ -2,6 +2,11 @@
 const fbMate=(()=>{
  const C=typeof module==='undefined'?contour:require('./outline').contour,CAD=typeof module==='undefined'?fbCaseCAD:require('./case-dxf');
  const {round,need}=CAD,pt=(p,i)=>p[(i+1)%p.length],clamp=(v,l,h)=>Math.max(l,Math.min(v,h)),dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ // Keep exact engineering values when two decimals would hide a tolerance violation.
+ function dimension(v,minimum=2){
+  const x=round(v),short=x.toFixed(minimum);
+  return +short===x?short:x.toFixed(8).replace(/0+$/,'');
+ }
  function projection(p,a,b){const x=b[0]-a[0],y=b[1]-a[1],s=clamp(((p[0]-a[0])*x+(p[1]-a[1])*y)/(x*x+y*y||1),0,1);return [a[0]+s*x,a[1]+s*y]}
  function xy(poly,s){
   const [l,r,b,t]=s.bounds,R=s.radius;let best={value:Infinity},cross=false;
@@ -62,12 +67,13 @@ const fbMate=(()=>{
  function solve(pcb,s){
   const bounds=C.bounds(pcb.outline),[l,r,b,t]=bounds,thickness=pcb.thickness??null,shift=s.datum?[round(s.datum[0]-l),round(s.datum[1]-b)]:null;
   const [dx,dy]=shift||[0,0],move=o=>({...o,x:round(o.x+dx),y:round(o.y+dy),...(o.u==null?{}:{u:round(o.u+dx),v:round(o.v+dy)})});
-  const g={outline:pcb.outline.map(([x,y])=>[x+dx,y+dy]),holes:pcb.mounting.map(move),vias:pcb.vias.map(move),bottom:pcb.lines.filter(z=>z.layer===2).map(move),top:pcb.lines.filter(z=>z.layer===1).map(move),keys:(pcb.mountingRefs||[]).filter(k=>/^SW\d+$/i.test(k.ref)&&k.layer===1&&Number.isFinite(k.x)&&Number.isFinite(k.y)).map(({ref,x,y})=>move({ref,x,y}))};
+  const g={cutouts:(pcb.cutouts||[]).map(r=>r.map(([x,y])=>[x+dx,y+dy])),outline:pcb.outline.map(([x,y])=>[x+dx,y+dy]),holes:pcb.mounting.map(move),vias:pcb.vias.map(move),bottom:pcb.lines.filter(z=>z.layer===2).map(move),top:pcb.lines.filter(z=>z.layer===1).map(move),keys:(pcb.mountingRefs||[]).filter(k=>/^SW\d+$/i.test(k.ref)&&k.layer===1&&Number.isFinite(k.x)&&Number.isFinite(k.y)).map(({ref,x,y})=>move({ref,x,y}))};
   const results={xy:shift?xy(g.outline,s):{ok:null},seat:shift?seat(s.pins,g.holes,s):{ok:null,items:[]},rib:shift?rib(g,s):{ok:null,keys:[]},limit:limit(thickness,s)};
-  return {results,g,board:{width:round(r-l),height:round(t-b),bounds,thickness,holes:g.holes.length,skipped:pcb.omitted||{},shift,format:pcb.format,board:pcb.boardSource??null},shell:s};
+  return {results,g,board:{width:round(r-l),height:round(t-b),bounds,thickness,holes:g.holes.length,...(g.cutouts.length?{cutoutCount:g.cutouts.length}:{}),skipped:pcb.omitted||{},shift,format:pcb.format,board:pcb.boardSource??null},shell:s};
  }
  // Only geometry is accepted. No pass/fail flag or replacement tolerances are trusted.
  function candidate(s,raw){
+  need(typeof raw==='string'&&new TextEncoder().encode(raw).length<=16000,'提案超过 16 KB');
   const p=JSON.parse(raw);need(p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).length&&Object.keys(p).every(k=>['radius','relief','ribs','limit'].includes(k)),'只接受 radius、relief、ribs、limit 四类尺寸，禁止传入结论或改写要求');
   const t=structuredClone(s),valid=x=>typeof x==='number'&&Number.isFinite(x)&&Math.abs(x)<10000;
   need(t.radius!=null&&t.datum,'仅支持有基准点的标准圆角矩形或矩形改图');
@@ -81,6 +87,6 @@ const fbMate=(()=>{
    for(let i=0;i<shell.outer.length;i++)for(let j=0;j<shell.points.length;j++)need(!C.intersect(shell.outer[i],pt(shell.outer,i),shell.points[j],pt(shell.points,j)),'内腔穿过参考外轮廓')}
   need(!s.pins.some(([x,y,r])=>C.signed(shell.points,[x,y])<r),'内腔与定位柱重叠');return {text,shell,proposal:p};
  }
- return {solve,candidate,xy,lineBox,limit};
+ return {solve,candidate,xy,lineBox,limit,dimension};
 })();
 if(typeof module!=='undefined')module.exports=fbMate;

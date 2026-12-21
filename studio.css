@@ -211,6 +211,8 @@ body.wideView{overflow:hidden}.wideView #viewport{position:fixed;inset:0;height:
 @media(max-width:540px){#viewNote,#copperNote{font-size:11px}#desk #viewport #larger,#desk #viewport #smaller{padding:5px 6px}#viewControls #parts svg,#viewControls #xray svg{display:none}#desk #viewport #expandBoard{padding:4px}#viewControls .viewSet{gap:0}#viewControls{gap:2px}.viewSet #homeView{padding-left:3px!important;padding-right:3px!important}#layerList{gap:1px}#copperPanel{padding-top:4px}#dimLabel{gap:1px}#dimLayers{width:54px}}
 
 #lens{position:absolute;z-index:2;transform:translate(-50%,-50%);width:min(240px,65vw,31vh);aspect-ratio:1;border:2px solid #97d9c8;overflow:hidden;pointer-events:none;border-radius:50%;box-shadow:0 6px 32px #000a;background:#191919}
+/* The magnified copy must not intercept the pointer, even over clickable copper pours. */
+#lensGraphic *{pointer-events:none}
 #lensGraphic{width:100%;height:100%;display:block}#lens>span{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);border-radius:12px;color:#bfe6db;background:#16201eeb;padding:2px 9px;font-size:12px;white-space:nowrap}
 #viewport:has(#lens:not([hidden])) #modelArea,#viewport:has(#lens:not([hidden])) #modelArea *{cursor:crosshair}
 

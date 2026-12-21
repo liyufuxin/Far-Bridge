@@ -1,0 +1,9 @@
+{
+  "version": "2.0.0",
+  "suite": "FB20-CASE-A-r2",
+  "taskSHA256": "283147dc2020671d5bbabf6b07bfcb0a11fa00220c126ea920a550707164da77",
+  "pcbSHA256": "a4bc53f6f4bab6f5279c0625c918533265a07764081d627fdd5eb71ee9a175e5",
+  "caseSHA256": "268fa406285acc45c377a9b6004add55ad2a1d9cf14f3d05356f57a972ca038b",
+  "workbenchSHA256": "26e9e067fd568b905920822dbe006df8dccf8dd2dec8dffeb4d733dc5227492e",
+  "projectSHA256": "b9171069239d2c6fb0013d57e89173bbc003e8a03cbbd72722ada78575de0e70"
+}

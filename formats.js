@@ -111,6 +111,7 @@ const fbFormats=(()=>{
   const copper=typeof module==='undefined'?bridgeCopper:require('./copper');
   const board=copper.standalone(text,placement);board.format=placement?'嘉立创专业版 V3':'嘉立创专业版 PCB';
   board.notes=['显示已保存的铺铜计算结果，未重新计算 DRC 或网络连通性。专有彩色丝印与加密资源未解析。'];
+  if(board.cutouts?.length)board.notes.push(`识别 ${board.cutouts.length} 个板内镂空，来自多层无网络实心填充的闭合轮廓。按路径预览，未补偿加工刀径，安装孔边距取外框与已识别镂空的最近边界。`);
   if(placement?.mountingRefs)board.mountingRefs=placement.mountingRefs;
   if(placement?.componentModels)board.componentModels=placement.componentModels;
   if(placement){

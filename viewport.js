@@ -15,10 +15,15 @@ const bridgeView=(()=>{
   return overlays.has(key)?overlays.get(key):key===3?null:key===4?{data:fanSample.copper,name:'FB-02C'}:{data:FB01D,name:'FB-01D'};
  }
  function layerColor(id){return ({1:'#ff997b',2:'#76b9ff',15:'#6be1bf',16:'#e0a4ff'})[id]||`hsl(${(id*137)%360} 70% 72%)`}
- function art(v,x,y,s){
+ function art(v,x,y,s,clipId='pcbMaterial'){
   v.origin={x,y,s};
   const {board:b,xray,layer,dim,net}=v;
   let glyph=`<g id="copperArt" transform="translate(${x} ${y}) scale(${s} ${-s})" stroke-linecap="round" stroke-linejoin="round">`;
+  // Clip the board artwork, leaving components free to overhang the routed edges.
+  if(b.cutouts?.length){
+   const face=contour.facePath(report.outline,b.cutouts);
+   glyph+=`<defs><clipPath id="${clipId}"><path d="${face}" clip-rule="evenodd"/></clipPath></defs><g clip-path="url(#${clipId})">`;
+  }
   const rect=(x,y,w,h,c,r=.06)=>`<rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="${r}" fill="${c}"/>`;
   const label=(x,y,size,t,c)=>`<text transform="translate(${x} ${y}) scale(1 -1)" font-size="${size*1.3}" font-weight="600" fill="${c}" font-family="Consolas,monospace">${esc(t)}</text>`;
   const ring=(x,y,o,i)=>`<circle cx="${x}" cy="${y}" r="${o/2}" fill="#ecd596"/><circle cx="${x}" cy="${y}" r="${i/2}" fill="#191919"/>`;
@@ -55,6 +60,7 @@ const bridgeView=(()=>{
   }
   for(const o of b.pads)if(o.drill)glyph+=land(o);
   for(const p of b.vias)glyph+=`<g ${meta(p)}>${tooltip(p)}${ring(p.x,p.y,p.w,p.d).replace('#ecd596',byNet?inkOf(p):'#ecd596')}</g>`;
+  if(b.cutouts?.length)glyph+='</g>';
   if(v.parts)for(const m of v.models||[]){
    if(m.simplified){const face=v.xray&&v.layer===2?2:1;if(m.layer!==face)continue;const fill=({C:'#c4975d',R:'#44484b',IC:'#252b2e',D:'#d65342',J:'#89969c',SW:'#8d795f'})[m.kind]||'#78878c',alpha=v.xray ? .60 : .93;glyph+=`<g data-part="${esc(m.id)}" opacity="${alpha}" pointer-events="none"><title>${esc(m.label)} · ${esc(m.title||'简化平面外形')}${m.height?` · 型号标称高度 ${m.height} mm`:' · 高度未知'}</title>`;if(m.outline?.length){for(const ring of m.outline)glyph+=`<path d="${pourGeometry.svgPath(ring)}" fill="${fill}" fill-opacity=".92" stroke="#304d59" stroke-width=".12"/>`}else glyph+=`<g transform="translate(${m.x} ${m.y}) rotate(${m.angle||0})">${rect(0,0,m.w,m.h,fill,.1)}</g>`;if(m.kind==='J'&&m.outline?.length)glyph+=`<circle cx="${m.x}" cy="${m.y}" r=".11" fill="#f6e8c8"/>`;glyph+='</g>';continue}
    const {x,y,id,kind,mark,w,h}=m;
@@ -128,10 +134,11 @@ const bridgeView=(()=>{
  function showLens(){
   if(!current?.board||current.space||current.tour||!current.origin||!lens.hidden)return;
   const {x,y,s}=current.origin;
-  const fill='<polygon points="'+report.outline.map(([u,v])=>(x+u*s)+','+(y-v*s)).join(' ')+'" fill="#162c28" stroke="#a0beaf"/>';
+  const face=contour.facePath(report.outline,current.board.cutouts,u=>x+u*s,v=>y-v*s);
+  const fill=`<path d="${face}" fill-rule="evenodd" fill="#162c28" stroke="#a0beaf"/>`;
   const drill=report.rows.map(p=>circle(x+p.x*s,y-p.y*s,p.r*s,'#191919','#779286')).join('');
   const lensView={...current,xray:true,parts:false,net:current.xray?state.net:'',layer:current.xray?state.layer:0};
-  const wires=art(lensView,x,y,s);
+  const wires=art(lensView,x,y,s,'lensMaterial');
   glass.innerHTML=fill+wires.replace('id="copperArt"','')+drill;
   hover.hidden=true;lens.hidden=false;labelNets(glass,lensView,1.45);moveLens();
  }
@@ -230,7 +237,7 @@ const bridgeView=(()=>{
   const hasParts=models.length>0||!!report.scene||!!spot;
   const hasPours=!!pcb?.filled?.length;
   const description=lesson?'四层教学示例 · 非 FB-01D 实际走线':pcb?`${overlay.name} · ${pcb.layers.length===1?pcb.layers[0].name+'走线':pcb.layers.length+' 个走线层'} · ${pcb.lines.length} 段线 · ${pcb.pads.length} 个焊盘${hasPours?' · '+new Set(pcb.filled.map(f=>f.layer)).size+' 面铺铜':''}${models.some(m=>m.simplified)?' · '+models.length+' 个元件外形':''}`:'DXF 仅含机械轮廓，可叠加同板框的 .epcb2';
-  const warning=(pcb?.skipped?` · ${pcb.skipped} 个未支持图元已略过`:'')+(data?.vias.some(o=>!o.through)?' · 层跨度未知的过孔仅在 2D 标记':'');
+  const warning=(pcb?.cutouts?.length?` · ${pcb.cutouts.length} 个板内镂空`:'')+(pcb?.skipped?` · ${pcb.skipped} 个未支持图元已略过`:'')+(data?.vias.some(o=>!o.through)?' · 层跨度未知的过孔仅在 2D 标记':'');
   const label=description+warning;
   const parts=state.parts&&hasParts&&!tour;
   current={...state,spot,board:pcb,models,tour,space,xray,parts,lesson,pcbName:overlay?.name||null};

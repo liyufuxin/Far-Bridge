@@ -136,7 +136,21 @@ const contour=(()=>{
   for(let i=0;i<lines.length;i+=2){if(lines[i]==='0'){finish();type=lines[i+1];fields=[]}else fields.push([lines[i],lines[i+1]])}
   finish();if(edges.length)found=joinEdges(edges);if(!found)throw Error('未找到 Outline 板框');return {points:found,curved};
  }
- return {read,fromPCB,joinEdges,curve,clean,area,bounds,signed,pointSeg,intersect,same,box};
+ // Signed clearance of a circular footprint to the nearest material boundary.
+ // The exterior and an opening have opposite inside/outside conventions.
+ function materialGap(outline,cutouts,center,radius){
+  let gap=signed(outline,center)-radius,cutout=null;
+  for(const [i,ring] of (cutouts||[]).entries()){
+   const here=-signed(ring,center)-radius;
+   if(here<gap){gap=here;cutout=i+1}
+  }
+  return {gap,cutout};
+ }
+ // A compound path with even-odd fill works with either winding of the screen transform.
+ function facePath(outline,cutouts=[],X=x=>x,Y=y=>y){
+  return [outline,...cutouts].map(r=>'M'+r.map(([x,y])=>X(x)+','+Y(y)).join('L')+'Z').join('');
+ }
+ return {materialGap,facePath,read,fromPCB,joinEdges,curve,clean,area,bounds,signed,pointSeg,intersect,same,box};
 })();
 function bounds(p){return contour.bounds(contour.clean(p))}
 function compareOutline(data,text,drawing=contour.read(text)){

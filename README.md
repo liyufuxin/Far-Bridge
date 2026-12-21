@@ -4,9 +4,15 @@
 
 **PCB 通过 DRC 后，装进外壳还差多少间隙？** Far Bridge 在浏览器中读取嘉立创 EDA 工程和外壳 DXF，检查板角、定位柱、按键下的支撑筋与限位公差。让模型提出一组修改尺寸，再用原图的几何和公差在本机复算。可以导出候选 DXF，重新读入并核对结果。
 
-**当前预览版 `2.0.0-preview.1`**　[下载评委包](https://github.com/liyufuxin/Far-Bridge/releases/download/v2.0.0-preview.1/Far-Bridge-2.0.0-preview.1-judge.zip) · [下载源码](https://github.com/liyufuxin/Far-Bridge/releases/download/v2.0.0-preview.1/Far-Bridge-2.0.0-preview.1-source.zip) · [模型补测包](https://github.com/liyufuxin/Far-Bridge/releases/download/v2.0.0-preview.1/Far-Bridge-2.0.0-preview.1-models.zip) · [全部发布文件](releases/2.0.0-preview.1/)
+**正式版 `2.0.0`**　[单文件工作台](Far-Bridge-2.0.0.html) · [评委包](releases/2.0.0/Far-Bridge-2.0.0-judge.zip) · [源码](releases/2.0.0/Far-Bridge-2.0.0-source.zip) · [模型补测包](releases/2.0.0/Far-Bridge-2.0.0-models.zip)
 
-**稳定版 `1.9.8`**　[保留的工作台、评委包与源码](releases/1.9.8/) · [版本变更](CHANGELOG.md)
+**[下载宣传片 · 03:18 · 1080p60](https://github.com/liyufuxin/Far-Bridge/releases/download/v2.0.0/Far-Bridge-2.0.0.mp4)**　[七家实测与复算方法](docs/七家实测.md) · [GitHub Release](https://github.com/liyufuxin/Far-Bridge/releases/tag/v2.0.0)
+
+连接 PCB 设计与机械装配之间的那0.1mm
+
+**历史预览版 `2.0.0-preview.1`**　[保留的文件与摘要](releases/2.0.0-preview.1/)
+
+**历史版 `1.9.8`**　[保留的工作台、评委包与源码](releases/1.9.8/) · [版本变更](CHANGELOG.md)
 
 ## 三步体验
 
@@ -37,16 +43,18 @@ node verify-response.cjs --task
 node verify-response.cjs examples/Codex-AB.json
 ```
 
-第一条生成 `Far-Bridge-2.0.0-preview.1.html`。第二条运行 25 组测试。第三条输出与工作台相同的题面。第四条复算预置提案，预期 `passed` 为 `true`。在完整 Git 仓库中还可以运行 `node verify-release.cjs` 校验发布文件。`version.js` 提供工作台、子页和报告的版本号。
+第一条生成 `Far-Bridge-2.0.0.html`。第二条运行 28 组测试。第三条输出与工作台相同的题面。第四条复算预置提案，预期 `passed` 为 `true`。在完整 Git 仓库中还可以运行 `node verify-release.cjs` 校验发布文件。`version.js` 提供工作台、子页和报告的版本号。
 
 ## 模型与证据
 
 将「模型提案」里的文字交给选定的模型，再把原始 JSON 粘回工作台。模型只给候选尺寸，判定由本机解析 DXF 后执行。默认不向外发送工程，复制题面前请核对几何、网络名和位号是否允许分享。
 
-本版统一任务为 `FB20-CASE-A-r1`。按同一作品版本、题面和样例记录每家模型的名称、版本、平台、完整回答和运行证据。**本版七家补测尚未完成。** 1.8 旧样板记录与本版分开统计。[补测方法](docs/模型验证.md) · [样例题面](examples/task.txt)
+本版以 `FB20-CASE-A-r2` 复核七家模型的七份原答。28 项本机检查通过，7 份候选 DXF 回读一致。完整仓库可运行 `node verify-seven.cjs` 重现结果。OpenAI 具体作答型号待核，截图未完整显示每次输入的题面与作答时间。实测采用手动传递文本的方式，未验证七家 API 直连。旧任务和预置提案单独记录。
+
+[逐项结果与证据范围](docs/七家实测.md) · [验证方法](docs/模型验证.md) · [样例题面](examples/task.txt)
 
 ## 适用范围
 
-支持部分嘉立创工程格式、多板选择、KiCad 板图、二维与简化三维查看、元件显隐和分层透视。装配剖面可以手动补齐元件安装高度。未知项保持待核。
+支持部分嘉立创工程格式、多板选择、KiCad 板图、二维与简化三维查看、元件显隐和分层透视。专业版工程中可预览由多层无网络实心填充定义的单一闭合板内镂空。安装孔边距和单根圆柱投影考虑已识别镂空，支撑筋跨槽需另行复核。装配剖面可以手动补齐元件安装高度。未知项保持待核。
 
 本例的外壳由项目为演示设计，采用约定图层的毫米文本 DXF。无外壳时支持手动起草平面内腔。支撑投影只检查可读取的过孔外盘、底层直线和按键中心。示例工程有 18 个未支持图元。请保留原图，候选文件只重建约定几何。局部试算不替代原生 DRC、强度分析、加工与实体装配验证。

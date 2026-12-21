@@ -36,7 +36,7 @@ const fbDesk=(()=>{
  function summary(){
   const m=report.rows.reduce((a,p)=>!a||p.wall<a.wall?p:a,null);
   const boardShape=report.circle?'圆板 Ø'+report.edges[4].cad.toFixed(2):`板框 ${report.edges[4].cad.toFixed(2)} × ${report.edges[5].cad.toFixed(2)}`;
-  return `${boardShape} mm，板厚${pcb.thickness?' '+pcb.thickness+' mm':'未知'}，${pcb.layers.length} 个已用铜层，${fbQuestion.names(pcb).length} 个网络，${pcb.lines.length} 段直线，${pcb.pads.length} 个焊盘，${pcb.vias.length} 个过孔。`+(report.drills?.round||report.drills?.slot?`金属化圆孔 ${report.drills.round} 个，金属化槽孔 ${report.drills.slot} 个，未判定安装用途。`:'')+(m?`最近的孔为 ${m.id}，孔边到板边 ${signed(m.wall)}。`:'');
+  return `${boardShape} mm，板厚${pcb.thickness?' '+pcb.thickness+' mm':'未知'}，${pcb.layers.length} 个已用铜层，${fbQuestion.names(pcb).length} 个网络，${pcb.lines.length} 段直线，${pcb.pads.length} 个焊盘，${pcb.vias.length} 个过孔。`+(pcb.cutouts?.length?`另有 ${pcb.cutouts.length} 处板内镂空。`:'')+(report.drills?.round||report.drills?.slot?`金属化圆孔 ${report.drills.round} 个，金属化槽孔 ${report.drills.slot} 个，未判定安装用途。`:'')+(m?`最近的孔为 ${m.id}，孔边到${m.nearestCutout?'镂空 '+m.nearestCutout+' 边缘':'外框'} ${signed(m.wall)}。`:'');
  }
  function fitResult(){
   fit.replaceChildren();if(!history?.plan.fit)return;

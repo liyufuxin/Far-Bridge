@@ -194,18 +194,25 @@ function drawSolid(canvas,report,view,camera,selected){
  }
  // Extrude the same counterclockwise perimeter used in the 2D view.
  const outline=report.outline||contour.box([l,r,b,t]);
- const faces=[];
- for(let i=0;i<outline.length;i++){
-  const [x,y]=outline[i],[u,v]=outline[(i+1)%outline.length],len=Math.hypot(u-x,v-y);
-  const nx=(v-y)/len,ny=(x-u)/len;if(nx*eye[0]+ny*eye[1]<=1e-7)continue;
-  faces.push({x,y,len,axis:[-ny,nx,0],light:Math.round(94+nx*8-ny*17),depth:dot(eye,[(x+u)/2,(y+v)/2,0])});
+ const rings=[outline,...(board?.cutouts||[])],faces=[];
+ // All parsed loops are CCW. Inner walls face the void, not the laminate.
+ for(const ring of rings){
+  const sign=ring===outline?1:-1;
+  for(let i=0;i<ring.length;i++){
+   const [x,y]=ring[i],[u,v]=ring[(i+1)%ring.length],len=Math.hypot(u-x,v-y);
+   const dx=(u-x)/len,dy=(v-y)/len,nx=sign*dy,ny=-sign*dx;
+   if(nx*eye[0]+ny*eye[1]<=1e-7)continue;
+   faces.push({x,y,len,axis:[dx,dy,0],light:Math.round(94+nx*8-ny*17),depth:dot(eye,[(x+u)/2,(y+v)/2,0])});
+  }
  }
  for(const {x,y,len,axis,light} of faces.sort((a,b)=>a.depth-b.depth)){
   plane([x,y,-thick],axis,axisZ);rect(-.005,0,len+.01,thick,'rgb('+light+' '+(light*.86)+' '+(light*.61)+')');
   for(const [z,d,color] of [[0,.092,'#185347'],[thick-.09,.09,'#317965'],[.12,.025,'#bd965a'],[thick-.15,.025,'#cfaa6a']])if(z>=0&&z+d<=thick+.001)rect(0,z,len,d,color);
  }
  if(Math.abs(ct)>.00001){
-  surface(face);ctx.save();ctx.beginPath();outline.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.clip();
+  surface(face);ctx.save();ctx.beginPath();
+  for(const ring of rings){ring.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath()}
+  ctx.clip('evenodd');
   rect(l,b,w,h,grad(l,t,r,b,front?['#216e5d','#135447','#0a4039']:['#175f51','#104a3e','#0d3934']));
   if(board){
    const layer=front?1:2;

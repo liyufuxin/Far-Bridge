@@ -1,0 +1,102 @@
+{
+  "version": "2.0.0",
+  "suite": "FB20-CASE-A-r2",
+  "taskSHA256": "283147dc2020671d5bbabf6b07bfcb0a11fa00220c126ea920a550707164da77",
+  "pcbSHA256": "a4bc53f6f4bab6f5279c0625c918533265a07764081d627fdd5eb71ee9a175e5",
+  "caseSHA256": "268fa406285acc45c377a9b6004add55ad2a1d9cf14f3d05356f57a972ca038b",
+  "workbenchSHA256": "26e9e067fd568b905920822dbe006df8dccf8dd2dec8dffeb4d733dc5227492e",
+  "projectSHA256": "b9171069239d2c6fb0013d57e89173bbc003e8a03cbbd72722ada78575de0e70",
+  "rows": [
+    {
+      "vendor": "DeepSeek",
+      "id": "deepseek",
+      "model": "DeepSeek-V4.1-Flash",
+      "platform": "WorkBuddy",
+      "raw": "{\"radius\":9.5,\"relief\":0.3,\"ribs\":[[6.607,8.607,17.722,20.25],[7.0,8.607,20.82,41.722]],\"limit\":[1.75,1.6,1.85]}",
+      "answerSHA256": "ac26984b46a85df9d23bc8cb2918a65673145361c1e52afea9faf867bd111155",
+      "dxfSHA256": "f79e51e2ac77fbdafea11c7e21ff6171edccd705abb0d82c0a1a6f48ec0bc795",
+      "edge": 0.35403728,
+      "line": 0.15792,
+      "via": 0.20016,
+      "checks": 4
+    },
+    {
+      "vendor": "智谱",
+      "id": "glm",
+      "model": "GLM-5.4",
+      "platform": "WorkBuddy",
+      "raw": "{\"radius\":9.14,\"relief\":0.3,\"ribs\":[[6.607,8.607,17.722,20.25],[6.607,8.607,20.85,32.95],[6.607,8.607,33.95,41.722]],\"limit\":[1.75,1.6,1.85]}",
+      "answerSHA256": "7893bde734ffda1fdec874362c44d28005a7bccc0f24635373effb99b32ec320",
+      "dxfSHA256": "3c6ea13057af83e61ad8804088a2b3254852d38339ea4b80083aa7c1e4589fd4",
+      "edge": 0.495,
+      "line": 0.15792,
+      "via": 0.17358588,
+      "checks": 4
+    },
+    {
+      "vendor": "月之暗面",
+      "id": "kimi",
+      "model": "Kimi-K3.1-Pro",
+      "platform": "WorkBuddy",
+      "raw": "{\"radius\":10,\"relief\":0.2,\"ribs\":[[6.95,8.607,17.722,20.3],[6.95,8.607,20.77,41.722]],\"limit\":[1.75,1.6,1.85]}",
+      "answerSHA256": "cea92eea33a2904417b4c8d0caa7024ee0cbe6a9029f3b7603c20679096b4ad2",
+      "dxfSHA256": "1ecf94f45b7998dfb751e370d435f72dec06c83031dc969b6755dc6f05a2a49b",
+      "edge": 0.1470619,
+      "line": 0.10792,
+      "via": 0.15016,
+      "checks": 4
+    },
+    {
+      "vendor": "腾讯",
+      "id": "hy",
+      "model": "Hy4 flash",
+      "platform": "WorkBuddy",
+      "raw": "{\"radius\":9.5,\"relief\":0.2,\"ribs\":[[6.607,8.607,17.722,20.25],[7.0,8.607,20.82,41.722]],\"limit\":[1.75,1.6,1.85]}",
+      "answerSHA256": "4a4b669fa0ce088211fdabd940904234368b7b89f19b82d662995b9441afce44",
+      "dxfSHA256": "dc427c295fe7af40eb4b812580bc04f2b195c82d95aafaa57ee04cca938762bb",
+      "edge": 0.35403728,
+      "line": 0.15792,
+      "via": 0.20016,
+      "checks": 4
+    },
+    {
+      "vendor": "MiniMax",
+      "id": "minimax",
+      "model": "MiniMax-M4",
+      "platform": "WorkBuddy",
+      "raw": "{\"radius\":10,\"relief\":0.25,\"ribs\":[[6.607,8.607,17.722,20.25],[6.607,8.607,20.85,32.95],[6.607,8.607,34.05,41.722]],\"limit\":[1.75,1.6,1.85]}",
+      "answerSHA256": "fd9267d7d6bf2fd7d4b2813662fd01acebcf1d7834ca8eee4c3212edac398bc1",
+      "dxfSHA256": "776c4c90ef91d2468296e5ae572c72b4f862bceb629d00e2e7f1f5a1e097f743",
+      "edge": 0.1470619,
+      "line": 0.15792,
+      "via": 0.24169158,
+      "checks": 4
+    },
+    {
+      "vendor": "阿里巴巴",
+      "id": "qwen",
+      "model": "Qwen4-Max",
+      "platform": "WorkBuddy",
+      "raw": "{\"radius\":10,\"relief\":0.25,\"ribs\":[[7.0,8.2,19.0,20.2],[7.0,8.2,29.0,40.2]],\"limit\":[1.75,1.6,1.85]}",
+      "answerSHA256": "1c6534eef521c579ced5ef9a3a5e94c59e416b67142b22a6ccffcd928603b3e2",
+      "dxfSHA256": "be3d5452472bb8fa8219330bc25aa54a66c8145ed2416c7fe2bafcf11d2c9750",
+      "edge": 0.1470619,
+      "line": 0.20792,
+      "via": 0.20016,
+      "checks": 4
+    },
+    {
+      "vendor": "OpenAI",
+      "id": "openai",
+      "model": null,
+      "platform": "ChatGPT",
+      "raw": "{\"radius\":9.5,\"relief\":0.25,\"ribs\":[[6.607,8.607,17.722,20.28],[6.607,8.607,20.79,33.05],[6.607,8.607,33.92,41.722]],\"limit\":[1.75,1.6,1.85]}",
+      "answerSHA256": "756c2e8289974bbac8d8c37e5990a938f4496aca8db378a93999bb00df82be10",
+      "dxfSHA256": "b8e94e1e5ac6b8b7a70dc15b5efc6620a0be3d60d34d72b7d0989d5c0f06dc88",
+      "edge": 0.35403728,
+      "line": 0.12792,
+      "via": 0.14428023,
+      "checks": 4
+    }
+  ]
+}

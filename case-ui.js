@@ -1,6 +1,6 @@
 'use strict';
 const fbEnclosure=(()=>{
- const $=id=>document.getElementById(id),el=k=>$('mt'+k),dlg=$('mate'),num=(x,n=3)=>x==null?'待补':(+x).toFixed(n).replace('-','−'),plus=x=>x==null?'待补':(x>0?'+':'')+num(x),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),tone=v=>v==null?'wait':v?'pass':'risk',msg=(k,x)=>el(k).textContent=x,show=(k,v)=>el(k).hidden=!v,labels=['板框与内壁','定位柱落座','支撑筋避让','限位与公差'];
+ const $=id=>document.getElementById(id),el=k=>$('mt'+k),dlg=$('mate'),num=(x,n=3)=>x==null?'待补':(n===2||(+x!==0&&Math.abs(+x)<0.5*10**-n)?fbMate.dimension(+x,n):(+x).toFixed(n)).replace('-','−'),plus=x=>x==null?'待补':(x>0?'+':'')+num(x),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),tone=v=>v==null?'wait':v?'pass':'risk',msg=(k,x)=>el(k).textContent=x,show=(k,v)=>el(k).hidden=!v,labels=['板框与内壁','定位柱落座','支撑筋避让','限位与公差'];
  let pcb=null,source=null,proposal=null,index=0,current=0,ticket=0;
  const active=()=>current?proposal:source;
  async function hash(buf){if(!globalThis.crypto?.subtle)return null;return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buf)),n=>n.toString(16).padStart(2,'0')).join('')}
@@ -20,7 +20,7 @@ const fbEnclosure=(()=>{
   if(index===3){const u=a.groups;metric='最紧至最松间隙';v=u.length?num(Math.min(...u.map(k=>k.low)),2)+' – '+num(Math.max(...u.map(k=>k.high)),2):'待补';data=row('板厚 / 偏差',num(d.board.thickness,2)+' ± '+num(s.rules.PCB_TOL,2))+row('限位净高偏差','± '+num(s.rules.STOP_TOL,2))+row('要求范围',num(s.rules.GAP_MIN,2)+' – '+num(s.rules.GAP_MAX,2))+u.map((o,i)=>row((u.length===2?(i?'厚组':'薄组'):'统一')+'净高 '+num(o.stop,2),num(o.low,2)+' – '+num(o.high,2))).join('');tip=a.why||(u.length===2?'按板厚 '+num(s.rules.SPLIT,2)+' 分组，等于分界值归薄组。':'')+'假设板底已落座。未计测量误差及变形，边界值须实测。'}
   if(missing)tip='缺少 FB_DATUM 装配基准。未默认居中，平面相关结果暂停计算。';msg('Metric',metric);el('Value').innerHTML=esc(v)+(unit&&v!=='待补'?'<small>mm</small>':'');el('Data').innerHTML=data;msg('Tip',tip);
   const rule=Object.entries(s.rules).map(([k,val])=>k+' = '+val).join('　')||'未提供';
-  el('AuditBody').innerHTML=[`板图　${pcb.boardSource?.board||''}，${pcb.format}。板框、孔、走线和过孔取自当前板，名义板厚取自工程叠层或板厚字段。略过的图元 ${JSON.stringify(d.board.skipped)}。`,`外壳　${active().name}（${active().origin}）。FB_CAVITY 为内腔，FB_DATUM 为板框左下角目标，X 右 Y 上，只平移。偏移量 ${d.board.shift?.map(x=>num(x)).join(' , ')||'未知'}。外轮廓只作参考。`,`剖面　FB_PIN 定柱径，FB_ROOT 定根部圆角。下沉量取 FB_SEAT 至圆弧最低点的高度差，净高取 FB_STOP / FB_STOP2 至 FB_SEAT 的高度差。FB_RIB 为接触面。`,`要求　图纸 FB_RULE 的设计输入，单位 mm。${rule}。`,`仅作局部试算。圆弧离散，距判定线不足 0.002 mm 时建议复核。异形内腔穿出量为已发现的采样值。装配路径、壁厚、实际受力和生产合格性未验证。`,`板图 SHA-256　${pcb.boardSource?.sha256||'不可用'}（选中 PCB）`,`DXF SHA-256　${active().digest||'不可用'}`].map(q=>'<p>'+esc(q)+'</p>').join('');
+  el('AuditBody').innerHTML=[`板图　${pcb.boardSource?.board||''}，${pcb.format}。板框、孔、走线和过孔取自当前板，名义板厚取自工程叠层或板厚字段。${d.board.cutoutCount?`板内镂空 ${d.board.cutoutCount} 处。外壳联检仅核算外框与内壁，未核算支撑筋跨槽。`:``}略过的图元 ${JSON.stringify(d.board.skipped)}。`,`外壳　${active().name}（${active().origin}）。FB_CAVITY 为内腔，FB_DATUM 为板框左下角目标，X 右 Y 上，只平移。偏移量 ${d.board.shift?.map(x=>num(x)).join(' , ')||'未知'}。外轮廓只作参考。`,`剖面　FB_PIN 定柱径，FB_ROOT 定根部圆角。下沉量取 FB_SEAT 至圆弧最低点的高度差，净高取 FB_STOP / FB_STOP2 至 FB_SEAT 的高度差。FB_RIB 为接触面。`,`要求　图纸 FB_RULE 的设计输入，单位 mm。${rule}。`,`仅作局部试算。圆弧离散，距判定线不足 0.002 mm 时建议复核。异形内腔穿出量为已发现的采样值。装配路径、壁厚、实际受力和生产合格性未验证。`,`板图 SHA-256　${pcb.boardSource?.sha256||'不可用'}（选中 PCB）`,`DXF SHA-256　${active().digest||'不可用'}`].map(q=>'<p>'+esc(q)+'</p>').join('');
   show('Toggle',!!proposal);el('Old').className=current?'':'active';el('New').className=current?'active':'';show('Out',!!current||!!source.draft);msg('Out',current?'导出候选 DXF':'导出草图 DXF');
  }
  
@@ -29,17 +29,31 @@ const fbEnclosure=(()=>{
   catch(err){if(id===ticket)msg('Msg','本次未载入外壳。'+err.message)}
  }
  function board(){return rev===3&&report?.standalone?bridgeView.imported():null}
- function open(file=null){const data=board();if(!data){reportNotice('请先导入 PCB 工程。',true);return}if(data!==pcb){ticket++;pcb=data;source=proposal=null;current=index=0;el('Reply').value='';el('Task').value='';show('Form',false);show('Panel',false);msg('Msg','');el('Form').reset();el('Audit').open=false}info();if(!dlg.open)dlg.showModal();dlg.scrollTop=0;if(file)return load(file)}
+ function open(file=null){const data=board();if(!data){reportNotice('请先导入 PCB 工程。',true);return}if(data!==pcb){ticket++;msg('Msg','');el('Msg').style.color='';msg('Feedback','');pcb=data;source=proposal=null;current=index=0;el('Reply').value='';el('Task').value='';show('Form',false);show('Panel',false);msg('Msg','');el('Form').reset();el('Audit').open=false}info();if(!dlg.open)dlg.showModal();dlg.scrollTop=0;if(file)return load(file)}
  document.addEventListener('bridge-draw',()=>{el('Open').hidden=!board()});document.addEventListener('bridge-invalid',()=>{ticket++;el('Open').hidden=true;if(dlg.open)dlg.close()});
  el('Open').onclick=()=>open();el('Close').onclick=()=>dlg.close();el('Read').onclick=el('Import').onclick=()=>el('File').click();el('File').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)load(f)};
  dlg.ondragover=e=>{e.stopPropagation();e.preventDefault();dlg.classList.add('dropping')};dlg.ondragleave=()=>dlg.classList.remove('dropping');dlg.ondrop=e=>{e.preventDefault();e.stopPropagation();dlg.classList.remove('dropping');if(e.dataTransfer.files.length===1)load(e.dataTransfer.files[0]);else msg('Msg','请一次拖入一张外壳图。')};
  el('Draft').onclick=()=>show('Form',true);el('Form').onsubmit=e=>{e.preventDefault();try{const p=new FormData(e.target),[w,h,r,goal]=['w','h','r','goal'].map(k=>Number(p.get(k))),[l,u,b,t]=contour.bounds(pcb.outline);const raw=fbCaseCAD.write({bounds:[0,w,0,h],datum:[(w-u+l)/2,(h-t+b)/2],radius:r,rules:{EDGE_MIN:goal}});load(new File([raw],'Draft-XY.dxf'),true)}catch(err){msg('Msg',err.message)}};
- el('Tabs').onclick=e=>{const btn=e.target.closest('[data-mt]');if(btn){index=+btn.dataset.mt;info()}};el('Old').onclick=()=>{current=0;info()};el('New').onclick=()=>{current=1;info()};
+ el('Tabs').onclick=e=>{const btn=e.target.closest('[data-mt]');if(btn){index=+btn.dataset.mt;info()}};el('Old').onclick=()=>{msg('Msg','');current=0;info()};el('New').onclick=()=>{if(proposal){msg('Msg','');current=1;info()}};
  el('AI').onclick=()=>{msg('Msg','');show('Panel',true);el('Panel').scrollIntoView({block:'nearest'})};el('Hide').onclick=()=>show('Panel',false);
  el('Copy').onclick=async()=>{try{await navigator.clipboard.writeText(el('Task').value);msg('Feedback','已复制原图数据和修改要求')}catch{el('Task').select();msg('Feedback','任务已选中，按 Ctrl+C 复制')}};
- el('Load').onclick=()=>el('JSON').click();el('JSON').onchange=async e=>{const f=e.target.files[0],id=ticket;e.target.value='';if(!f)return;if(f.size>16000){msg('Feedback','提案超过 16 KB');return}const text=await f.text();if(id!==ticket)return;el('Reply').value=text;msg('Feedback','已读取 '+f.name+'，等待本机复核')};
- el('Reply').oninput=()=>msg('Feedback','输入尚未复核，当前结果不随输入变化');
- el('Verify').onclick=async()=>{const id=++ticket,input=el('Reply').value;try{const p=fbMate.candidate(source.d.shell,input),digest=await hash(new TextEncoder().encode(p.text));if(id!==ticket||input!==el('Reply').value)return;const d=fbMate.solve(pcb,p.shell);proposal={name:'Case-candidate.dxf',digest,text:p.text,d,origin:'本机复算',edits:p.proposal};current=1;msg('Msg','');show('Panel',false);info();dlg.scrollTop=0}catch(e){if(id===ticket){proposal=null;current=0;info();msg('Feedback','提案未通过。'+e.message)}}};
+ // Editing or selecting another file revokes the previous candidate immediately.
+ function changed(message){
+  ticket++;const hadCandidate=!!proposal;
+  proposal=null;current=0;el('Msg').style.color='';
+  if(hadCandidate)info();
+  msg('Msg',hadCandidate?'提案已变更，现显示原图。请重新复核。':'');msg('Feedback',message);
+ }
+ el('Load').onclick=()=>el('JSON').click();
+ el('JSON').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  el('Reply').value='';changed('正在读取提案…');const id=ticket;
+  if(f.size>16000){msg('Feedback','提案超过 16 KB');return}
+  try{const text=await f.text();if(id!==ticket)return;el('Reply').value=text;msg('Feedback','已读取 '+f.name+'，等待本机复核')}
+  catch{if(id===ticket)msg('Feedback','无法读取提案，请重新选择文件。')}
+ };
+ el('Reply').oninput=()=>changed('输入尚未复核，请重新生成候选图。');
+ el('Verify').onclick=async()=>{const id=++ticket,input=el('Reply').value;try{const p=fbMate.candidate(source.d.shell,input),digest=await hash(new TextEncoder().encode(p.text));if(id!==ticket||input!==el('Reply').value)return;const d=fbMate.solve(pcb,p.shell);proposal={name:'Case-candidate.dxf',digest,text:p.text,d,origin:'本机复算',edits:p.proposal};current=1;msg('Msg','');show('Panel',false);info();dlg.scrollTop=0}catch(e){if(id===ticket){proposal=null;current=0;msg('Msg','');info();msg('Feedback','提案未通过。'+e.message)}}};
  el('Out').onclick=()=>save(active().name,active().text,'application/dxf');
  function exported(){const p=active(),{results,board,shell}=p.d,{points,outer,...dims}=shell;return {version:FB_VERSION,unit:'mm',board,packageName:pcb.packageName,caseFile:p.name,caseOrigin:p.origin,sha256:p.digest,dimensions:dims,results,original:current?{file:source.name,sha256:source.digest,results:source.d.results}:null,edits:p.edits||null,assumptions:Array.from(el('AuditBody').children,x=>x.textContent).join('\n')}}
  el('Report').onclick=()=>save('Far-Bridge-'+active().name.replace(/\.dxf$/i,'')+'.json',JSON.stringify(exported(),null,2),'application/json');return {open,exported};

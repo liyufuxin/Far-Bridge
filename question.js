@@ -106,10 +106,18 @@ const fbQuestion=(()=>{
   required(!o.assembly||local.fit||local.heightOnly,'原问题未要求装配检查，请核对回复。');
   required(!local.batch||o.ref===null,'批量检查不能缩减到单个元件。');
   required(!local.fit||o.assembly,'模型遗漏装配检查，请核对回复。');
-  const specified=names(board).filter(n=>n&&q.toUpperCase().split(/[，,。；;、\s\u4e00-\u9fff“”「」]+/).includes(n.toUpperCase()));
-  required(specified.length<=1&&(!specified.length||specified[0]===o.net),'回复与问题中的网络不符。多个网络请用本地检查。');
+  // Use the same complete identifiers as the local parser, including punctuation and quoted names.
+  const inferred=local.candidates||/地线|地网|接地/.test(q)&&!local.net.some(n=>q.toUpperCase().includes(n.toUpperCase()));
+  if(inferred){
+   required(o.net===null||local.net.includes(o.net),'回复中的网络与本板供电或接地候选不符。');
+  }else{
+   required(local.net.length<=1,'多个指定网络请使用本地检查，避免遗漏。');
+   required(o.net===(local.net[0]??null),'回复与问题中的网络不符，请核对网名。');
+  }
+  required(!o.ref||local.ref===o.ref,'原问题没有指定这个位号，请先确认检查对象。');
   required(!local.ref||o.ref===local.ref,'模型未选中你指明的位号，请检查回复。');
   required(o.assembly||!Object.keys(d).length,'模型遗漏装配检查，请核对回复。');
+  if(inferred&&o.net===null)return local;
   if(local.range){
    required(o.ref===null&&o.assembly,'反求支柱需核对双面，ref 应为 null，assembly 应为 true。');
    return {...local,net:o.net?[o.net]:[]};

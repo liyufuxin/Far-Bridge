@@ -72,19 +72,19 @@ const bridgeAssembly=(()=>{
  const typeName=m=>m?.kind==='J'?(m.origin==='简化模型'?'USB-C':'连接器'):'';
  function drawPlan(p){
   const box=$('postMap'),svg=$('postPlan'),outline=ctx.pcb?.outline;
-  box.hidden=!bottom()||!postCheck.open||!outline?.length||!choices.some(m=>m.outline?.length);
+  box.hidden=!bottom()||!postCheck.open||!outline?.length||(!ctx.pcb.cutouts?.length&&!choices.some(m=>m.outline?.length));
   if(box.hidden){svg.replaceChildren();return}
   const [l,r,b,t]=contour.bounds(outline),pad=Math.max(r-l,t-b)*.06;
   svg.setAttribute('viewBox',`${l-pad} ${-t-pad} ${r-l+pad*2} ${t-b+pad*2}`);
   const poly=(ring,fill,stroke)=>`<polygon points="${ring.map(([x,y])=>x+','+(-y)).join(' ')}" fill="${fill}" stroke="${stroke}" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
-  let out=poly(outline,'#fff','#5d7a89');const hits=new Set(p?.hits.map(h=>h.ref));
+  let out=`<path d="${contour.facePath(outline,ctx.pcb.cutouts,x=>x,y=>-y)}" fill-rule="evenodd" fill="#fff" stroke="#5d7a89" stroke-width="1" vector-effect="non-scaling-stroke"/>`;const hits=new Set(p?.hits.map(h=>h.ref));
   for(const m of choices)for(const ring of m.outline||[]){
    out+=`<g><title>${html(m.id)}</title>${poly(ring,hits.has(m.id)?'#df735a':m.id===ref()?'#247593':'#b8cbd3','#456376')}</g>`;
   }
   if(p)out+=`<circle cx="${p.x}" cy="${-p.y}" r="${p.diameter/2}" fill="#f1ad4355" stroke="#b34e05" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
   svg.innerHTML=out;
-  put('mapText',p?.hits.length?'重叠或相切 · '+limit([...hits]):p&&contour.signed(outline,[p.x,p.y])<0?'支柱中心在板框外，请核对坐标。':'点图可粗选中心，再输入精确坐标。');
-  $('mapText').dataset.warn=String(!!p?.hits.length);
+  put('mapText',p?.hits.length?'重叠或相切 · '+limit([...hits]):p?.warning||'点图可粗选中心，再输入精确坐标。');
+  $('mapText').dataset.warn=String(!!(p?.hits.length||p?.warning));
  }
  $('postPlan').onclick=e=>{
   const svg=$('postPlan'),matrix=svg.getScreenCTM();if(!matrix)return;
@@ -99,9 +99,15 @@ const bridgeAssembly=(()=>{
   if(fields.some(s=>!s)){put('postResult','填入圆柱中心和直径，检查底面封装投影。');return}
   try{
    const p=bridgeStack.projection(choices,...fields);projection={...p,coordinates:$('postGuide').textContent};
-   const outside=ctx.pcb?.outline&&contour.signed(ctx.pcb.outline,[p.x,p.y])<0;
-   if(outside)projection.warning='支柱中心在板框外，请核对坐标。';
-   const warning=outside||p.hits.length>0||p.missing.length>0||!p.checked.length;
+   if(ctx.pcb?.outline){
+    const edge=contour.materialGap(ctx.pcb.outline,ctx.pcb.cutouts,[p.x,p.y],p.diameter/2);
+    projection.boundary={gap:+edge.gap.toFixed(6),cutout:edge.cutout,unit:'mm'};
+    if(edge.gap<=.00081){
+     const boundary=edge.cutout?'镂空 '+edge.cutout+' 边缘':'外框';
+     projection.warning=(edge.gap < -.00081?'支柱投影超出有效板面，':'支柱投影接近或接触板边，')+'请核对'+boundary+'处的支撑。';
+    }
+   }
+   const warning=!!projection.warning||p.hits.length>0||p.missing.length>0||!p.checked.length;
    const label=!p.checked.length?'没有可用的底面封装轮廓，无法判断。':p.hits.length?'投影风险 · '+limit(p.hits.map(h=>h.ref+' '+h.status))+'。':`已检查 ${p.checked.length} 个轮廓，未见重叠或相切。`;
    $('postResult').dataset.warn=String(warning);
    put('postResult',(projection.warning||'')+label+(p.missing.length?' 缺少轮廓 · '+limit(p.missing)+'。':''));
@@ -115,7 +121,7 @@ const bridgeAssembly=(()=>{
   try{
    holeSummary=assemblyPractice.mountingHoleClearance(ctx.pcb,choices,side,holeReserve.value);
    put('holeResult',assemblyPractice.report(holeSummary));
-   holeResult.dataset.warn=String(holeSummary.risks.length>0||holeSummary.missing.length>0||!holeSummary.holes);
+   holeResult.dataset.warn=String(holeSummary.risks.length>0||holeSummary.missing.length>0||!holeSummary.checked.length||!holeSummary.holes);
   }catch(e){holeResult.dataset.warn='true';put('holeResult',e.message)}
  }
  function showRows(){
@@ -298,7 +304,7 @@ const bridgeAssembly=(()=>{
  function summary(){
   if(!ctx||ctx.report!==report)return {};
   const b=ctx.pcb;
-  return {boardFile:ctx.name,boardSource:b?.boardSource||null,boardData:b?{layers:b.layers.map(l=>l.name),lines:b.lines.length,pads:b.pads.length,vias:b.vias.length,nets:netInk.colors(b).size,skipped:b.skipped,stackThickness:b.thickness,models:ctx.models.length,components:b.componentModels?.length||0,nominalHeights:b.componentModels?.filter(m=>m.height!=null).length||0,pourZones:b.pours?.length||0,copperFillGroups:b.filled?.length||0}:null,
+  return {boardFile:ctx.name,boardSource:b?.boardSource||null,boardData:b?{layers:b.layers.map(l=>l.name),lines:b.lines.length,pads:b.pads.length,vias:b.vias.length,nets:netInk.colors(b).size,skipped:b.skipped,stackThickness:b.thickness,models:ctx.models.length,components:b.componentModels?.length||0,nominalHeights:b.componentModels?.filter(m=>m.height!=null).length||0,pourZones:b.pours?.length||0,copperFillGroups:b.filled?.length||0,cutoutCount:b.cutouts?.length||0}:null,
    componentSizes:(b?.mountingRefs||[]).map(m=>({ref:m.ref,side:m.layer===1?'top':'bottom',unit:'mm',title:m.title||null,nominalHeight:m.nominal??null,referenceHeight:m.height??null,source:m.heightSource,nominalDiameter:m.diameter??null,planSize:m.planSize||null})),
    packageCheck:visited&&side!=='range'?packageUI.summary():null,postRange:visited&&side==='range'?rangeUI.summary():null,assemblyBatch:visited?group:null,postProjection:visited?projection:null,
    assemblyInput:visited&&side!=='range'?{side,ref:ref(),origin:selected()?'板图':'手动位号',heightSource:sources.part||null,status:current?.status||$('stackMath').textContent,postCheck:bottom()&&postCheck.open?$('postResult').textContent:null}:null,
