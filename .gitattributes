@@ -1,6 +1,19 @@
 # Keep the verified release files byte-identical across Windows and Linux.
-releases/** -text
 *.dxf -text
 *.epru -text
 *.epcb2 -text
 *.epro2 -text
+# Current sources must build identically on Windows, Linux and macOS.
+*.js text eol=lf
+*.cjs text eol=lf
+*.html text eol=lf
+*.inc text eol=lf
+*.css text eol=lf
+*.txt text eol=lf
+*.json text eol=lf
+releases/** -text
+examples/** -text
+fixtures/** -text
+samples/** -text
+
+/Far-Bridge-*.html -text

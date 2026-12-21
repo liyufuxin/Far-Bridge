@@ -1,0 +1,10 @@
+Far Bridge 2.0.0-preview.1 · 源码与离线复算
+
+在此目录使用 Node.js 22 或更高版本，无需安装第三方依赖。
+node pack-studio.js
+node test-all.cjs
+node verify-response.cjs --task
+node verify-response.cjs examples/Codex-AB.json
+
+第一条命令生成 Far-Bridge-2.0.0-preview.1.html。最后一条只复算预置示例，不计入模型实测。替换最后一个参数即可复算自己的 JSON。
+版本来源为 version.js。studio.html 是构建入口，assembly.inc 用于同步装配模板，mate.inc 仅为快照。case-task.js 产生统一题面，case-dxf.js 处理毫米 DXF，case-mate.js 负责几何复核，case-ui.js 接收用户提交的尺寸。examples/ 中的 demo.epru 与评委包的工程内文档字节一致。见 examples/先读我.md。

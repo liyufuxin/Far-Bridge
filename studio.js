@@ -1,5 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id), put=(id,t)=>$(id).textContent=t;
+
 const names=['PCB_V1.dxf','PCB_V2.dxf','PCB_V3.dxf',null,'FB-02C · 温控风扇板'],modes=['孔销配合','极限偏差','工具空间'];
 const good='#94c9b2',bad='#ff9385',gold='#dfb77e';
 const sign=n=>(n>0?'+':'')+n.toFixed(3),color=r=>r.fail?bad:good;
@@ -9,8 +10,8 @@ function record(s){const line=document.createElement('div');line.textContent=new
 function pressed(id,n){Array.from($(id).children).forEach((b,i)=>b.setAttribute('aria-pressed',i===n))}
 function calculate(){
  const current=preview&&mode!==2?0:rev,d=drawings[current];
- const data={version:'1.8',outline:d.outline||contour.box(d.edges.map(e=>e.cad)),reference:d.reference||contour.box([0,60,0,40]),curved:!!d.curved,unit:'mm',file:names[current],original:names[rev],preview,mode:modes[mode],edges:d.edges,geometry:d.views};
- if(d.outlineOnly)return {...data,standalone:d.standalone,outlineOnly:true,mode:'轮廓预览',assumptions:'仅预览单一外形和可识别圆孔，不推断定位销。',rows:d.views.map(p=>({...p,fail:p.wall<=.00081}))};
+ const data={version:FB_VERSION,outline:d.outline||contour.box(d.edges.map(e=>e.cad)),reference:d.reference||contour.box([0,60,0,40]),curved:!!d.curved,unit:'mm',file:names[current],original:names[rev],preview,mode:modes[mode],edges:d.edges,geometry:d.views};
+ if(d.outlineOnly)return {...data,standalone:d.standalone,outlineOnly:true,mode:d.standalone?'板图预览':'轮廓预览',...(d.standalone?{drills:d.drills,circle:d.circle}:{}),assumptions:d.standalone?'按已读图元预览。金属化通孔焊盘不自动视为安装孔，不推断定位销。':'仅预览单一外形和可识别圆孔，不推断定位销。',rows:d.views.map(p=>({...p,fail:p.wall<=.00081}))};
  if(mode===2){
   if(d.edges.some(e=>e.changed)||current===4||d.outline&&!contour.same(d.outline,contour.box([0,60,0,40])))throw Error('工具试移仅支持与 FB-01 一致的 60 × 40 mm 板框。');
   const question=$('query').value,request=parseRequest(question,true);
@@ -50,7 +51,7 @@ function draw({edges,rows,diameter,scene}){
   svg+='</g>';
  });
  if(scene&&view.parts){const v=scene.v;svg+=circle(X(v.x),Y(v.y),s*v.r,gold,'#ffe1ad')+text(X(v.x),Y(v.y)+5,'C1','#16313a')}
- $('board').innerHTML=svg;
+ $('board').innerHTML=svg;bridgeView.mark2D();
  bridgeView.refresh();document.dispatchEvent(new CustomEvent('bridge-draw',{detail:view}));
  $('board').querySelectorAll('g[role]').forEach((g,i)=>{g.onclick=()=>choose(i);g.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();choose(i)}}});
 }
@@ -77,7 +78,7 @@ function inspect(p){
   put('fix',preview?'撤销试移':'试移 C1 并复检');$('fix').disabled=!result.after;
  }
 }
-function choose(i){focus=i;draw(report);if(report.outlineOnly){const row=report.rows[i];put('metric',row?row.id+' 孔边到板边 '+sign(row.wall)+' mm':'仅预览轮廓');$('metric').style.color=row?.fail?bad:good;return}inspect(report.rows[i]);pressed('results',i);$('board').dispatchEvent(new Event('holechange'))}
+function choose(i){focus=i;draw(report);if(report.outlineOnly){const row=report.rows[i];put('metric',row?row.id+' 孔边到板边 '+sign(row.wall)+' mm':report.standalone?'':'仅预览轮廓');$('metric').style.color=row?.fail?bad:good;return}inspect(report.rows[i]);pressed('results',i);$('board').dispatchEvent(new Event('holechange'))}
 function invalidate(msg){
  document.dispatchEvent(new Event('bridge-invalid'));
  bridgeView.clear();
@@ -102,7 +103,8 @@ function render(auto=true){
   const {rows,edges}=report,diff=edges.filter(e=>e.changed),fails=rows.filter(r=>r.fail);
   if(only){
    $('assistantBox').hidden=true;$('sendCmd').disabled=true;put('focusName','');put('status','');$('results').replaceChildren();
-   put('outline',(report.curved?'弧线已近似 · ':'')+'轮廓预览 · '+rows.length+(report.standalone?' 个安装孔 · 未套用定位销':' 个 H 编号孔 · 未匹配 H1–H4 定位模板')+(fails.length?' · '+fails.length+' 个孔距板边不足':''));$('outline').hidden=false;$('outline').style.color=fails.length?bad:'#a2b8b3';
+   const outlineText=report.standalone?[(report.circle?'圆板 Ø'+report.edges[4].cad.toFixed(2)+' mm':report.curved?'弧线已近似':'板图预览'),rows.length?rows.length+' 个非金属化圆孔':'',report.drills?.round?report.drills.round+' 个金属化圆孔':'',report.drills?.slot?report.drills.slot+' 个金属化槽孔':'','未套用定位销'].filter(Boolean).join(' · '):(report.curved?'弧线已近似 · ':'')+'轮廓预览 · '+rows.length+' 个 H 编号孔 · 未匹配 H1–H4 定位模板';
+   put('outline',outlineText+(fails.length?' · '+fails.length+' 个孔距板边不足':''));$('outline').hidden=false;$('outline').style.color=fails.length?bad:'#a2b8b3';
    choose(Math.max(0,rows.findIndex(p=>p.fail)));record(report.file+' · '+$('outline').textContent);return;
   }
   put('outline',diff.length?'与基准板框差异　'+diff.map(e=>e.delta==null?e.name:e.name+sign(e.delta)).join(' / '):'轮廓吻合');$('outline').style.color=diff.length?bad:good;
@@ -141,16 +143,28 @@ async function importDrawing(f,count=1){
  if(rev===3)put('name','等待图纸');
  try{
   if(count!==1||!f)throw Error('每次请拖入一份图纸。');
-  if(!/\.(?:epcb2|dxf)$/i.test(f.name))throw Error('只支持 .epcb2 或文本 .dxf 文件。');
+  const pkg=await fbBundle.resolve(f);if(token!==serial)return;f=pkg.file;
+  if(!/\.(?:epcb2|kicad_pcb|json|dxf)$/i.test(f.name))throw Error('支持 .epcb2、.kicad_pcb、标准版 PCB JSON、DXF 或含板图的 ZIP。');
   if(!f.size)throw Error('文件为空。');
-  if(/\.epcb2$/i.test(f.name)){
+  if(!/\.dxf$/i.test(f.name)){
    if(f.size>16*1024*1024)throw Error('请选择 16 MB 以内的 PCB 文本');
-   const raw=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());if(token!==serial)return;
-   const pcb=bridgeCopper.standalone(raw),outline=pcb.outline,box=contour.bounds(outline);
+   const bytes=await f.arrayBuffer();if(token!==serial)return;
+   const raw=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+   // Bind a report to the selected board data, not to the surrounding ZIP file.
+   let digest=null;
+   if(globalThis.crypto?.subtle){
+    try{const hash=await crypto.subtle.digest('SHA-256',bytes);digest=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')}catch{/* local file access may lack Web Crypto */}
+   }
+   if(token!==serial)return;
+   const pcb=fbFormats.read(f.name,raw,pkg.placement),outline=pcb.outline,box=contour.bounds(outline);
+   pcb.boardSource={name:pkg.entry?.split('/').at(-1)||f.name,board:pkg.placement?.title||f.name,sha256:digest,
+    scope:pkg.placement?'选中 PCB 的解析文本，不含工程内其他文档和封装库':'所选板图文件字节'};
+   pcb.notes.unshift(...pkg.notes);pcb.entry=pkg.entry||null;pcb.packageName=pkg.packageName||null;
    const edges=[...box,box[1]-box[0],box[3]-box[2]].map((cad,i)=>({name:['左边','右边','下边','上边','宽度','高度'][i],cad,changed:false,pcb:cad,delta:0}));
    const views=pcb.mounting.map(p=>({...p,wall:contour.signed(outline,[p.x,p.y])-p.r}));
-   drawings[3]={outlineOnly:true,standalone:true,curved:pcb.curved,edges,views,outline,reference:outline};
-   bridgeView.forgetImport(pcb,f.name);importedText='';names[3]=f.name;put('custom',f.name);$('custom').hidden=false;mode=0;selectFile(3);if(report)bridgeView.networkView();return report;
+   const drills={round:0,slot:0};for(const p of pcb.pads)if(p.drill)drills[p.drill.slot?'slot':'round']++;
+   drawings[3]={outlineOnly:true,standalone:true,curved:pcb.curved,circle:!!pcb.circle,drills,edges,views,outline,reference:outline};
+   const title=pkg.placement?.title||f.name;bridgeView.forgetImport(pcb,title);importedText='';names[3]=title;put('custom',title);$('custom').hidden=false;mode=0;selectFile(3);if(report)bridgeView.networkView();return report;
   }
   if(f.size>10485760)throw Error('请使用 10 MB 以内的文本 DXF');
   const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await f.arrayBuffer());if(token!==serial)return;
@@ -160,13 +174,37 @@ async function importDrawing(f,count=1){
   bridgeView.forgetImport();importedText=text;drawings[3]=d;names[3]=f.name;put('custom',f.name);$('custom').hidden=false;mode=0;bridgeView.flatMechanical();selectFile(3);return report;
  }catch(err){if(token===serial){invalidate('导入失败，请重新选择图纸。');put('error','导入失败，请重新选择图纸。'+err.message);record('导入失败 · '+err.message)}}
 };
-$('save').onclick=()=>{
- if(!report)return;const out={...report,...bridgeAssembly.summary(),selected:report.rows[focus]?.id||null,generated:new Date().toISOString()};
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:'application/json'}));a.download=(rev===4?'FB-02C-':'Far-Bridge-')+report.mode+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);record('已生成 '+a.download);
-};
+// A browser can request a download, but only the user sees the final save decision.
+let reportNoticeTimer;
+function reportNotice(text,failed=false){
+ let node=$('reportNotice');
+ if(!node){node=document.createElement('div');node.id='reportNotice';node.setAttribute('role','status')}
+ clearTimeout(reportNoticeTimer);node.dataset.failed=String(failed);node.textContent=text;
+ (document.querySelector('dialog[open]')||document.body).append(node);
+ reportNoticeTimer=setTimeout(()=>node.remove(),failed?9000:5200);
+}
+function saveReport(filename,collect){
+ let url,link;
+ try{
+  if(!report)throw Error('请先导入有效的板图。');
+  const data=collect();
+  const stem=data.boardSource?.name?.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_\-\u3400-\u9fff]+/g,'_').slice(0,52);
+  if(stem)filename=filename.replace(/^Far-Bridge-/,()=> 'Far-Bridge-'+stem+'-');
+  const json=JSON.stringify({...data,version:FB_VERSION,generated:new Date().toISOString()},null,2);
+  url=URL.createObjectURL(new Blob([json],{type:'application/json;charset=utf-8'}));
+  link=document.createElement('a');link.href=url;link.download=filename;link.hidden=true;document.body.append(link);link.click();
+  record('已请求下载 '+filename);reportNotice('已请求下载 '+filename+'。未看到文件时，请按 Ctrl+J 查看下载记录。');
+ }catch(e){
+  const reason=e instanceof ReferenceError?'工作台未完整加载，请重新解压并打开新版文件。':e.message;
+  reportNotice('报告导出失败。'+reason,true);record('导出失败 · '+reason);
+ }finally{link?.remove();if(url)setTimeout(()=>URL.revokeObjectURL(url),30000)}
+}
+$('save').onclick=()=>saveReport((rev===4?'FB-02C-':'Far-Bridge-')+(report?.mode||'检查')+'.json',()=>({
+ ...report,...bridgeAssembly.summary(),...fbDesk.exportData(),selected:report.rows[focus]?.id||null
+}));
 for(const b of $('tools').children)b.onclick=()=>{
  const frame=document.querySelector('iframe');put('toolTitle',b.textContent+'　·　独立输入');
- if(typeof packedPages==='undefined')frame.src=b.dataset.page+'.html';else frame.srcdoc=packedPages[b.dataset.page];
+ if(typeof packedPages==='undefined')frame.src=(b.dataset.page==='index'?'change-review':b.dataset.page)+'.html';else frame.srcdoc=packedPages[b.dataset.page];
  $('dialog').showModal();record('打开 '+b.textContent);
 };
 $('close').onclick=()=>$('dialog').close();render();

@@ -10,7 +10,7 @@ const netInk=(()=>{
  const paperColors=['#be5729','#346d9e','#057474','#ac7524','#7555b8','#ac417d','#0082ae','#657832','#a05b08','#947c29','#575bab','#8e50a7'];
  function colors(b){
   if(!cache.has(b)){
-   const names=[...new Set([...b.lines,...b.pads,...b.vias].map(p=>p.net).filter(Boolean))].sort();
+   const names=[...new Set([...b.lines,...b.pads,...b.vias,...(b.filled||[]),...(b.pours||[])].map(p=>p.net).filter(Boolean))].sort();
    const m=new Map(),rest=new Set(names);for(const [k,v] of palette)if(rest.delete(k))m.set(k,v);
    let i=0;for(const k of rest)m.set(k,`hsl(${Math.round((178+i++*137.508)%360)} 79% 73%)`);
    cache.set(b,m);
@@ -31,7 +31,7 @@ const netInk=(()=>{
   // Labels never replace data. Move them away from copper, other text and holes.
   const reserve=(x,y,w,h,k=0)=>used.push({x,y,w:w/2+k,h:h/2+k});
   for(const p of holes)reserve(p.x,p.y,p.r*2,p.r*2,1.1);
-  for(const p of b.pads.slice(0,1500))if(!layer||p.layer===layer)reserve(p.x,p.y,p.w,p.h,.22);
+  for(const p of b.pads.slice(0,1500))if(!layer||p.layer===layer||p.drill&&layer<=2)reserve(p.x,p.y,p.w,p.h,.22);
   for(const p of b.vias.slice(0,1500))reserve(p.x,p.y,p.w,p.w,.18);
   if(!v.xray)for(const o of b.letters.slice(0,500))reserve(o.x+o.h*o.text.length*.38,o.y+o.h*.5,o.h*o.text.length*.77,o.h*1.1,.18);
   const length=p=>Math.hypot(p.u-p.x,p.v-p.y);

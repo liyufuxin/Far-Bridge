@@ -56,7 +56,7 @@ const contour=(()=>{
     if(points.length>cap)invalid();x=ex;y=ey;
    }while(typeof path[i]==='number');
   }
-  if(x!==scaled(path[0])||y!==scaled(path[1]))invalid();return clean(points);
+  if(Math.hypot(x-scaled(path[0]),y-scaled(path[1]))>.005)invalid();return clean(points);
  }
  function curve(out,x,y,r,start,angle){
   if(![x,y,r,start,angle].every(Number.isFinite)||r<=0||r>1e5)throw Error('Outline 圆弧参数无效');
@@ -136,7 +136,7 @@ const contour=(()=>{
   for(let i=0;i<lines.length;i+=2){if(lines[i]==='0'){finish();type=lines[i+1];fields=[]}else fields.push([lines[i],lines[i+1]])}
   finish();if(edges.length)found=joinEdges(edges);if(!found)throw Error('未找到 Outline 板框');return {points:found,curved};
  }
- return {read,fromPCB,clean,area,bounds,signed,pointSeg,intersect,same,box};
+ return {read,fromPCB,joinEdges,curve,clean,area,bounds,signed,pointSeg,intersect,same,box};
 })();
 function bounds(p){return contour.bounds(contour.clean(p))}
 function compareOutline(data,text,drawing=contour.read(text)){
@@ -153,3 +153,4 @@ function compareOutline(data,text,drawing=contour.read(text)){
  return rows;
 }
 if(typeof module!=='undefined')module.exports={compareOutline,bounds,contour};
+

@@ -17,7 +17,7 @@ function render(){
  el('preview').disabled=!after;el('preview').textContent=applied?'返回初检':'试移并复检';
 }
 function clearReview(){sequence++;result=null;applied=false;el('panel').style.display='none';el('msg').textContent='';el('mode').textContent='待审查'}
-function show(request,source){result={version:'0.9',source,question:el('q').value,assumptions:document.querySelector('footer').textContent,...review(sample,request)};el('mode').textContent=source;render()}
+function show(request,source){result={version:FB_VERSION,source,question:el('q').value,assumptions:document.querySelector('footer').textContent,...review(sample,request)};el('mode').textContent=source;render()}
 el('q').oninput=clearReview;
 function runOffline(model){clearReview();try{show(parseRequest(el('q').value,model),model?'本地近邻分类 · 无联网':'离线规则 · 未调用模型')}catch(e){el('msg').textContent=e.message}};
 el('run').onclick=()=>runOffline(true);el('rule').onclick=()=>runOffline(false);
@@ -33,6 +33,6 @@ el('ai').onclick=async()=>{clearReview();const id=sequence;let session;try{
 el('preview').onclick=()=>{applied=!applied;render()};el('save').onclick=()=>download({...result,applied},'FB-01-review');
 el('prompt').value=promptText;
 for(const k of ['answers','vendor','model'])el(k).oninput=()=>{logEntry=null;el('log').disabled=true;el('out').textContent=''};
-el('grade').onclick=()=>{try{const vendor=el('vendor').value.trim(),model=el('model').value.trim(),raw=el('answers').value;if(!vendor||!model)throw Error('请填写厂商、模型名称与版本');const rows=grade(raw);logEntry={version:'0.9',source:'手工导入，来源待核实',vendor,model,created:new Date().toISOString(),promptText,raw,rows};el('out').textContent=rows.map((r,i)=>`第 ${i+1} 题　${r.pass?'一致':'不一致'}　预期 ${JSON.stringify(r.expected)}`).join('\n');el('log').disabled=false}catch(e){el('out').textContent=e.message}};
+el('grade').onclick=()=>{try{const vendor=el('vendor').value.trim(),model=el('model').value.trim(),raw=el('answers').value;if(!vendor||!model)throw Error('请填写厂商、模型名称与版本');const rows=grade(raw);logEntry={version:FB_VERSION,suite:'FB-01 / 0.9 / five prompts',source:'手工导入，来源待核实',vendor,model,created:new Date().toISOString(),promptText,raw,rows};el('out').textContent=rows.map((r,i)=>`第 ${i+1} 题　${r.pass?'一致':'不一致'}　预期 ${JSON.stringify(r.expected)}`).join('\n');el('log').disabled=false}catch(e){el('out').textContent=e.message}};
 el('log').onclick=()=>download(logEntry,'FB-model-check');
 Array.from(el('examples').children).forEach((b,i)=>b.onclick=()=>{el('q').value=tasks[i][0];el('run').click()});el('examples').children[0].click();

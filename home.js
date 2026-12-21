@@ -5,35 +5,49 @@
   if(home){drawing.selectedIndex=drawings[rev]?rev:-1;drawing.onchange();failed=!drawings[rev];put('notice','');ask.focus()}
   scrollTo(0,0);
  }
- function setTask(i){task=i;pressed('choices',i);put('notice','');ask.value='';ask.placeholder=['输入要求，例如，帮我修复 H3 孔位偏移','按当前公差检查四孔，参数可在结果页调整','例如，螺丝刀直径 10 mm，最小间隙 0.5 mm'][i];ask.readOnly=i===1}
+ function setTask(i){task=i;pressed('choices',i);put('notice','');ask.value='';ask.placeholder=['先拖入板图，或先写要求再选文件。例如，查电源网络和上盖间隙','按当前公差检查四孔，参数可在结果页调整','例如，螺丝刀直径 10 mm，最小间隙 0.5 mm'][i];ask.readOnly=i===1}
+ function openSelection(){
+  const index=drawing.selectedIndex;
+  mode=0;selectFile(index);screen(false);
+  if(index===4&&report)bridgeView.networkView();
+ }
  function start(){
   if(busy||failed||drawing.selectedIndex<0||!drawings[drawing.selectedIndex]){put('notice','请重新导入或选择一张示例图纸。');return;}
-  const q=ask.value.trim();if(task===2)$('query').value=q||'螺丝刀直径 10 mm，最小间隙 0.5 mm';
+  const q=ask.value.trim();if(task===0&&q&&drawing.selectedIndex!==4&&!drawings[drawing.selectedIndex]?.standalone&&/网络|电源|地线|上盖|底面|底壳|底盖|下盖|背面|顶面|装配|内腔|走线|支柱|立柱|铜柱|螺柱|反求|过孔|板厚|\b(?:vbus\d*|gnd|vcc|j\d+)\b/i.test(q)){
+   put('notice','请先选择 PCB 或拖入工程。保留这句话，读入板图后会自动检查。');return
+  }if(drawings[drawing.selectedIndex]?.standalone||drawing.selectedIndex===4){openSelection();if(q)fbDesk.run(q);else $('fbInput').focus();return}if(task===2)$('query').value=q||'螺丝刀直径 10 mm，最小间隙 0.5 mm';
   mode=task;selectFile(drawing.selectedIndex);$('bottom').firstElementChild.click();screen(false);
   if(task===0&&report&&!report.outlineOnly){$('cmd').value=q||'检查并修复干涉';if(q)$('sendCmd').click()}
  }
  drawing.onchange=()=>{failed=false;put('notice','');Array.from($('files').children).forEach((b,i)=>b.classList.toggle('selected',i===drawing.selectedIndex))};
  $('homeBtn').onclick=()=>{setTask(0);screen(true)};
- $('resume').onclick=()=>{if(root.classList.contains('home')&&!failed&&!busy&&drawing.selectedIndex!==rev){mode=0;selectFile(drawing.selectedIndex)}screen(false)};
+ $('resume').onclick=()=>{if(root.classList.contains('home')&&!failed&&!busy&&drawing.selectedIndex!==rev)return openSelection();screen(false)};
  $('pick').onclick=$('attach').onclick=()=>$('file').click();
- $('files').addEventListener('click',e=>{screen(false);if(e.target.id==='fanFile'&&report)bridgeView.networkView()});
+ $('files').addEventListener('click',()=>screen(false));
  let importId=0;
  async function receive(files,dropped=false){
-  const f=files[0],count=files.length;if(!count&&!dropped)return;
+  let f=files[0],count=files.length,mechanical=null;if(!count&&!dropped)return;
+  if(count===2&&files.some(x=>/\.(epro2?|zip|epru|epcb2|kicad_pcb|json)$/i.test(x.name))&&files.filter(x=>/\.dxf$/i.test(x.name)).length===1){mechanical=files.find(x=>/\.dxf$/i.test(x.name));f=files.find(x=>x!==mechanical);count=1}
+  if(count===1&&!mechanical&&!root.classList.contains('home')&&report?.standalone&&rev===3&&/\.dxf$/i.test(f.name)&&f.size<6000000){const old=importId;const txt=await f.text();if(old!==importId)return;if(/FB_CAVITY/i.test(txt))return fbEnclosure.open(f)}
   if(saved)leave();
-  const home=root.classList.contains('home'),ticket=++importId;
+  const home=root.classList.contains('home'),requested=home?ask.value.trim():'',ticket=++importId;
   busy=true;failed=false;$('go').disabled=true;put('notice','正在读取图纸…');
   try{
    const result=await importDrawing(f,count);if(ticket!==importId)return;
    if(result&&result===report&&rev===3){
     drawing.options[3]=new Option(names[3]);drawing.selectedIndex=3;drawing.onchange();root.classList.remove('mobileMenu');
     if(dropped||report.outlineOnly)screen(false);
+    if(report.standalone){ask.value='';if(requested)fbDesk.run(requested)}
+    if(mechanical&&report.standalone)await fbEnclosure.open(mechanical);
     if(dropped){record('拖入图纸 · '+report.file);scrollTo(0,0)}
    }else if(!report){failed=true;drawing.selectedIndex=-1;put('notice',$('error').textContent)}
    else{drawing.selectedIndex=rev;drawing.onchange()}
   }finally{if(ticket===importId){busy=false;$('go').disabled=false;if(home&&root.classList.contains('home'))ask.focus()}}
  }
  $('file').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';return receive(files)};
+ $('fbDirBtn').onclick=()=>$('fbFolder').click();
+ $('fbHelpBtn').onclick=()=>$('fbHelp').showModal();
+ $('fbFolder').onchange=e=>{const folder=[...e.target.files];e.target.value='';if(folder.length)return receive([{folder,name:folder[0].webkitRelativePath.split('/')[0]||'工程目录'}],true)};
  $('dropPick').onclick=()=>$('file').click();
  const hasFile=e=>Array.from(e.dataTransfer?.types||[]).includes('Files');
  let depth=0;
@@ -109,9 +123,9 @@
  $('guardClose').onclick=()=>root.classList.contains('complete')?leave():panel.close();
  panel.addEventListener('cancel',e=>{if(root.classList.contains('complete')){e.preventDefault();leave()}});
  document.addEventListener('keydown',e=>{if(saved&&e.key==='Escape'&&!panel.open)leave()});
- $('fanDemo').onclick=()=>{setTask(0);drawing.selectedIndex=4;drawing.onchange();mode=0;screen(false);selectFile(4);bridgeView.networkView()};
+
  setTask(0);screen(!['#workbench','#3d','#xray'].includes(location.hash));
- if(location.hash==='#fan')$('fanDemo').click();
+ if(location.hash==='#fan'){drawing.selectedIndex=4;drawing.onchange();openSelection()}
  if(location.hash==='#demo')begin();
  if(location.hash==='#3d'||location.hash==='#xray'){
   selectFile(0);$(location.hash==='#3d'?'space':'xray').click();

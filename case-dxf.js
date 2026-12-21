@@ -1,0 +1,82 @@
+'use strict';
+const fbCaseCAD=(()=>{
+ const C=typeof module==='undefined'?contour:require('./outline').contour;
+ const base=typeof module==='undefined'?fbDxfBase:require('./dxf-base');
+ const need=(ok,msg)=>{if(!ok)throw Error(msg)},near=(a,b)=>Math.abs(a-b)<1e-6,round=x=>+x.toFixed(8),num=x=>{need(typeof x==='string'&&/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(x)&&Number.isFinite(+x)&&Math.abs(+x)<1e5,'DXF 存在无效数值或超范围尺寸');return +x};
+ const fields=['EDGE_MIN','RIB_MIN','PCB_TOL','STOP_TOL','GAP_MIN','GAP_MAX','SPLIT'];
+ function read(raw){
+  need(typeof raw==='string'&&raw.length<6e6&&!raw.includes('\0'),'只读小于 6 MB 的 ASCII DXF');
+  const a=raw.replace(/^\uFEFF/,'').trimEnd().split(/\r?\n/).map(x=>x.trim());
+  need(a.length%2===0&&a.at(-2)==='0'&&a.at(-1)==='EOF','DXF 记录残缺，请用文本格式另存');
+  let section='',units=null,groups={},sections=0;
+  for(let i=0;i<a.length;){const code=a[i++],type=a[i++];if(code==='999')continue;need(code==='0','DXF 组码错位');let data=[];
+   while(i<a.length&&a[i]!=='0'){let k=a[i++],v=a[i++];if(k==='9'&&v==='$INSUNITS'&&(type==='SECTION'&&data[0]?.[1]==='HEADER')){need(units===null&&a[i]==='70','单位声明有歧义');units=num(a[i+1])}data.push([k,v])}
+   const val=k=>data.find(e=>e[0]===String(k))?.[1];
+   if(type==='SECTION'){section=val(2);if(section==='ENTITIES')sections++;continue}if(type==='ENDSEC'){section='';continue}
+   if(section!=='ENTITIES')continue;const layer=val(8)?.toUpperCase()||'';
+   if(!layer.startsWith('FB_')||layer==='FB_NOTE')continue;
+   const name=layer.slice(3);need(['CAVITY','DATUM','PIN','RIB','ROOT','SEAT','STOP','STOP2','RULE','OUTER'].includes(name),'未知装配图层 '+layer+'，请核实图层名');
+   const n=k=>{need(data.filter(d=>d[0]===String(k)).length===1,layer+' 缺少或重复组码 '+k);return num(val(k))};
+   for(let [k,v] of data){if(['30','31','38','39','67','210','220'].includes(k))need(num(v)===0,layer+' 必须在模型空间 XY 平面');if(k==='230')need(num(v)===1,'不支持翻转的 DXF 坐标系')}
+   const all=groups[name]??=[];need(all.length<512,'单个装配层图元过多');all.push({type,data,val,n,xy:()=>[n(10),n(20)],id:val(5)||null});
+  }
+  need(sections===1&&units===4,'需要一个 ENTITIES 段和明确的毫米单位（$INSUNITS = 4），未自动缩放');
+  const list=k=>groups[k]||[],single=(k,type)=>{const a=list(k);if(!a.length)return null;need(a.length===1&&a[0].type===type,`FB_${k} 应有且仅有一个 ${type}`);return a[0]};
+  function ring(set){const body=set.map(r=>'0\n'+r.type+'\n'+r.data.map(([k,v])=>k+'\n'+(k==='8'?'Outline':v)).join('\n')).join('\n');return C.read('0\nSECTION\n2\nENTITIES\n'+body+'\n0\nENDSEC\n0\nEOF')}
+  need(list('CAVITY').length,'缺少 FB_CAVITY 内腔层。请按模板设置闭合内壁轮廓');
+  const shell=list('CAVITY'),{points,curved}=ring(shell),bounds=C.bounds(points),[l,r,b,t]=bounds;
+  let radius=null;
+  // Recognize a true rounded rectangle from its four arc centres, sweeps and straight spans.
+  const arcs=shell.filter(x=>x.type==='ARC'),lines=shell.filter(x=>x.type==='LINE');
+  if(arcs.length===4&&lines.length===4&&shell.length===8){let R=arcs[0].n(40);
+   if([[r-R,t-R],[l+R,t-R],[l+R,b+R],[r-R,b+R]].every(([x,y],i)=>arcs.some(f=>near(f.n(40),R)&&near(f.n(10),x)&&near(f.n(20),y)&&near(f.n(50)%360,i*90)&&near(f.n(51)%360,(i+1)*90%360))))radius=R;
+  }else if(points.length===4&&C.same(points,C.box(bounds),.000001))radius=0;
+  let outer=list('OUTER').length?ring(list('OUTER')).points:null;
+  // Preserve the optional reference outline exactly when redrawing the checked layers.
+  const exterior=outer?list('OUTER').map(o=>{if(o.type==='LINE')return ['L',...o.xy(),o.n(11),o.n(21)];if(o.type==='ARC')return ['A',...o.xy(),o.n(40),o.n(50),o.n(51)];return null}):null;
+  const datum=single('DATUM','POINT')?.xy()||null;
+  const pins=list('PIN').map(q=>{need(q.type==='CIRCLE'&&q.n(40)>0,'FB_PIN 只接受正半径圆');return [...q.xy(),q.n(40)]});
+  const ribs=list('RIB').map(q=>{need(q.type==='LWPOLYLINE','FB_RIB 需用闭合矩形多段线');let g=ring([q]),box=C.bounds(g.points);need(!g.curved&&g.points.length===4&&C.same(g.points,C.box(box),.000001),'支撑接触面须为与坐标轴平行的矩形');return box});need(ribs.length<=64,'最多读取 64 个接触面');
+  const plane=k=>{const q=single(k,'LINE');if(!q)return null;need(near(q.n(20),q.n(21))&&!near(q.n(10),q.n(11)),`FB_${k} 应为水平剖面线`);return q.n(20)};
+  const seat=plane('SEAT'),limit=plane('STOP'),limit2=plane('STOP2'),root=single('ROOT','ARC');
+  if(root)need(root.n(40)>0&&near(root.n(50),180)&&near(root.n(51),270),'柱根剖面需要 180° 至 270° 的四分之一圆弧');
+  const fillet=root?.n(40)??null,relief=seat!==null&&root?round(seat-root.n(20)+fillet):null;
+  need(relief===null||relief>=0,'柱根底部高于支撑面，超出下沉模型范围');
+  const stop=seat!==null&&limit!==null?round(limit-seat):null,stop2=seat!==null&&limit2!==null?round(limit2-seat):null;
+  const rules={};for(const rule of list('RULE')){need(rule.type==='TEXT','FB_RULE 只读取单行文字');const kv=(rule.val(1)||'').split('=').map(s=>s.trim());let [k,v]=kv;need(kv.length===2&&fields.includes(k)&&!(k in rules),'未知或重复要求 '+k);rules[k]=num(v);need(rules[k]>=0,'规则不得为负值')}
+  need(!(rules.GAP_MIN>rules.GAP_MAX),'间隙上下限颠倒');need([stop,stop2].every(v=>v===null||v>0),'限位净高必须为正');
+  return {points,bounds,curved,radius,outer,exterior,datum,pins,ribs,seat,fillet,relief,stop,stop2,hasSecond:limit2!==null,rules,entities:Object.fromEntries(Object.entries(groups).map(([k,v])=>['FB_'+k,v.map(d=>d.id)]))};
+ }
+ function write(p){
+  const {bounds:[l,r,b,t],radius:R,datum,pins=[],ribs=[],fillet,relief,stop,stop2,rules={},outer}=p;
+  need([l,r,b,t,R].every(Number.isFinite)&&r>l&&t>b&&R>=0&&R*2<Math.min(r-l,t-b),'候选内腔长宽或圆角无效');
+  let seq=0x1000,blocks=[];
+  function ent(name,layer,cls,...data){const values=[0,name,5,(seq++).toString(16).toUpperCase(),330,base.owner,100,'AcDbEntity',8,'FB_'+layer,100,'AcDb'+cls,...data];blocks.push(values.map((v,i)=>i%2===0?String(v).padStart(3):typeof v==='number'?round(v):v).join('\n'))}
+  const line=(k,x,y,u,v)=>ent('LINE',k,'Line',10,x,20,y,30,0,11,u,21,v,31,0);
+  const arc=(k,x,y,d,a,z)=>ent('ARC',k,'Circle',10,x,20,y,30,0,40,d,100,'AcDbArc',50,a,51,z);
+  const poly=(k,pts)=>ent('LWPOLYLINE',k,'Polyline',90,pts.length,70,1,...pts.flatMap(([x,y])=>[10,x,20,y]));
+  const note=(x,y,msg,h=1.45,k='NOTE')=>ent('TEXT',k,'Text',10,x,20,y,30,0,40,h,1,msg,100,'AcDbText');
+  function box(k,L,U,B,T,d){if(d===0)return poly(k,C.box([L,U,B,T]));line(k,L+d,B,U-d,B);line(k,U,B+d,U,T-d);line(k,U-d,T,L+d,T);line(k,L,T-d,L,B+d);[[U-d,T-d],[L+d,T-d],[L+d,B+d],[U-d,B+d]].forEach(([x,y],i)=>arc(k,x,y,d,i*90,(i+1)*90))}
+  if(outer&&p.exterior?.length&&p.exterior.every(Boolean)){for(const [type,...z] of p.exterior){if(type==='L')line('OUTER',...z);else arc('OUTER',...z)}}else if(outer)poly('OUTER',outer);else if(p.wall>0)box('OUTER',l-p.wall,r+p.wall,b-p.wall,t+p.wall,R+p.wall);
+  box('CAVITY',l,r,b,t,R);
+  if(datum){const [x,y]=datum;ent('POINT','DATUM','Point',10,x,20,y,30,0);line('NOTE',x-1,y,x+1,y);line('NOTE',x,y-1,x,y+1)}
+  for(const [x,y,f] of pins)ent('CIRCLE','PIN','Circle',10,x,20,y,30,0,40,f);
+  for(const q of ribs)poly('RIB',C.box(q));
+  const sx=r+11,sy=t-10;
+  note(l,t+7,'FAR BRIDGE   /   ASSEMBLY STUDY     +Y UP     mm',2.05);
+  note(l,t+3.6,'01    PLAN   /   FB_CAVITY   +   FB_DATUM');
+  note(l,b-6,'XY: PCB BOUNDING BOX LOWER LEFT TO DATUM. NO ROTATION.',1.32);
+  note(l,b-9,'NOMINAL INTERFACES ONLY     /     NOT FOR FABRICATION',1.32);
+  if(fillet!=null||stop!=null||p.seat!=null){note(sx,t+3.6,'02    SECTION   /   LOCAL Z DATUM');line('SEAT',sx,sy,sx+18,sy);note(sx+20,sy-.55,'SEAT    Z = 0',1.05);
+   if(fillet!=null&&relief!=null){const u=sx-fillet-.55;arc('ROOT',u+fillet,sy-relief+fillet,fillet,180,270);line('NOTE',u,sy-relief+fillet,u,sy+fillet+1.3);line('NOTE',u+fillet,sy-relief,sx,sy-relief);if(relief>0)line('NOTE',sx,sy-relief,sx,sy);note(sx,sy-4.2,'FB_ROOT    /    QUARTER ARC',1.1)}
+   if(stop!=null){line('STOP',sx,sy+stop,sx+8,sy+stop);note(sx,sy+stop+1,'STOP',1.05)}
+   if(stop2!=null){line('STOP2',sx+10,sy+stop2,sx+18,sy+stop2);note(sx+10,sy+stop2+1,'STOP 2',1.05)}
+  }
+  note(sx,sy-12,'03    REQUIREMENTS   /   mm');let j=0;
+  for(const [k,v] of Object.entries(rules))note(sx,sy-17-(j++)*3.6,k+'='+round(v),1.7,'RULE');
+  note(sx,sy-45,'TOL = SYMMETRIC DEVIATION',1.2);note(sx,sy-48,'SPLIT = THICKNESS BOUNDARY',1.2);
+  return [base.head,...blocks,base.tail].join('\n').replace(/\r?\n/g,'\r\n');
+ }
+ return {read,write,need,round};
+})();
+if(typeof module!=='undefined')module.exports=fbCaseCAD;

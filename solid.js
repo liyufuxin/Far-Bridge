@@ -4,12 +4,13 @@
 function drawSolid(canvas,report,view,camera,selected){
  const width=canvas.clientWidth,height=canvas.clientHeight;
  if(!width||!height)return [];
- const dpr=Math.min(2.5,devicePixelRatio||1),ctx=canvas.getContext('2d');
+ const dpr=Math.min(2.5,devicePixelRatio||1),output=canvas.getContext('2d');
+ let ctx=output;
  const W=Math.round(dpr*width),H=Math.round(dpr*height);
  if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
  ctx.save();ctx.resetTransform();ctx.clearRect(0,0,W,H);
  const {board,models,parts}=view,{rows,edges,scene}=report;
- const [l,r,b,t,w,h]=edges.map(e=>e.cad),thick=board?.thickness||1.6;
+ const [l,r,b,t,w,h]=edges.map(e=>e.cad),thick=view.spot?.board||board?.thickness||1.6;
  const {yaw,tilt,zoom,dx,dy}=camera,ca=Math.cos(yaw),sa=Math.sin(yaw),ct=Math.cos(tilt),st=Math.sin(tilt);
  const px=Math.min(width/(w*1.2+h*.37),height/(h*1.08+w*.09+thick))*zoom;
  const center=[(l+r)/2,(b+t)/2,-thick/2],front=ct>=0,face=front?0:-thick;
@@ -115,9 +116,53 @@ function drawSolid(canvas,report,view,camera,selected){
   ctx.beginPath();ctx.ellipse(a,upper,R,V,0,Math.PI,2*Math.PI);ctx.ellipse(a,lower,R,V,0,0,Math.PI);ctx.closePath();ctx.fillStyle=g;ctx.fill();
   ctx.beginPath();ctx.ellipse(u,front?v:c,R,V,0,0,2*Math.PI);ctx.fillStyle=cap;ctx.fill();
  }
- function hardware(){
-  const pieces=parts?models.map(o=>({p:[o.x,o.y,.45],render:()=>o.kind==='J'?usb(o.x,o.y,o.z):smd(o)})):[];
-  if(scene){
+ function polygon(vertices,color){screen();ctx.beginPath();vertices.forEach((p,i)=>{const [x,y]=project(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();ctx.fillStyle=color;ctx.fill()}
+ function partRing(m){
+  if(m.outline?.[0]?.length>=3)return m.outline[0];const a=m.angle*Math.PI/180,u=[Math.cos(a),Math.sin(a)],v=[-Math.sin(a),Math.cos(a)];return [[-m.w/2,-m.h/2],[m.w/2,-m.h/2],[m.w/2,m.h/2],[-m.w/2,m.h/2]].map(([x,y])=>[m.x+u[0]*x+v[0]*y,m.y+u[1]*x+v[1]*y]);
+ }
+ function importedBody(m){
+  const side=m.layer===1?1:-1,base=m.layer===1?0:-thick,far=base+side*m.height,ring=partRing(m),area=ring.reduce((sum,p,i)=>sum+p[0]*ring[(i+1)%ring.length][1]-ring[(i+1)%ring.length][0]*p[1],0);
+  const at=(p,z)=>[p[0],p[1],z],low=ring.map(p=>at(p,base)),high=ring.map(p=>at(p,far)),palette=({C:['#9a7046','#c3925a','#ddb37d'],R:['#22282b','#343b3e','#555c60'],IC:['#11181c','#272e32','#424b4e'],D:['#a73326','#d85443','#ed8b68'],J:['#65737c','#a6b2b6','#d5dde0'],SW:['#5c6670','#87939a','#b4c0c2']})[m.kind]||['#586a73','#81929a','#aeb9bd'];
+  const faces=[{n:[0,0,side],p:high,c:palette[1]},{n:[0,0,-side],p:low,c:palette[0]}];for(let i=0;i<ring.length;i++){const j=(i+1)%ring.length,dx=ring[j][0]-ring[i][0],dy=ring[j][1]-ring[i][1],n=area>0?[dy,-dx,0]:[-dy,dx,0];faces.push({n,p:[low[i],low[j],high[j],high[i]],c:i%2?palette[0]:palette[2]})}
+  const depth=f=>dot(eye,f.p.reduce((sum,p)=>sum.map((v,i)=>v+p[i]/f.p.length),[0,0,0]));faces.filter(f=>dot(f.n,eye)>1e-7).sort((a,b)=>depth(a)-depth(b)).forEach(f=>polygon(f.p,f.c));
+  if(dot([0,0,side],eye)>.01){const [x,y]=project([m.x,m.y,far]);screen();ctx.fillStyle=m.kind==='D'?'#fff2dd':'#eff1ea';ctx.font='bold '+Math.max(7,Math.min(11,m.w*px*.24))+'px Consolas,monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(m.label.length>9?m.label.slice(0,8):m.label,x,y)}
+ }
+ function importedOutline(m){
+  if(Math.abs(ct)<.02)return;
+  const z=m.layer===1?.002:-thick-.002;
+  const rings=m.outline?.length?m.outline:[partRing(m)];
+  ctx.save();screen();ctx.beginPath();
+  for(const ring of rings){
+   ring.forEach(([x,y],i)=>{const [a,b]=project([x,y,z]);i?ctx.lineTo(a,b):ctx.moveTo(a,b)});
+   ctx.closePath();
+  }
+  ctx.setLineDash([4,2.5]);ctx.lineJoin='round';
+  ctx.strokeStyle='#102f3adb';ctx.lineWidth=3;ctx.stroke();
+  ctx.strokeStyle='#fff4ce';ctx.lineWidth=1.45;ctx.stroke();ctx.setLineDash([]);
+  const [x,y]=project([m.x,m.y,z]);
+  if(Math.min(m.w,m.h)*px*Math.abs(ct)>13){
+   ctx.font='bold 10px Consolas,monospace';ctx.textAlign='center';ctx.textBaseline='middle';
+   const text=m.label.length<=9&&ctx.measureText(m.label).width+10<Math.max(m.w,m.h)*px?m.label:'?';
+   ctx.lineWidth=3;ctx.strokeStyle='#102f3a';ctx.strokeText(text,x,y);ctx.fillStyle='#fff4ce';ctx.fillText(text,x,y);
+  }
+  ctx.restore();
+ }
+ // The sign of the camera normal controls draw order, never which bodies exist.
+ // A 35 mm capacitor can still extend past the outline in a bottom view.
+ function hardware(layer){
+  const pieces=parts&&layer===1?models.filter(o=>!o.simplified).map(o=>({p:[o.x,o.y,.45],render:()=>o.kind==='J'?usb(o.x,o.y,o.z):smd(o)})):[];
+  if(parts&&board?.external){
+   for(const m of models){
+    if(!m.simplified||m.layer!==layer)continue;
+    const target=view.spot?.model===m?view.spot:m.diameter&&m.height?{...m,part:m.height}:null;
+    if(target?.diameter&&target.part){pieces.push({p:[target.x,target.y,0],render:()=>cylinder(target.x,target.y,m.layer===1?0:-thick-target.part,target.diameter/2,target.part,'#a9b6bc')});continue}
+    const shape=target?{...m,height:target.part}:m;
+    // Unknown height only gives a flat footprint on its mounting face.
+    if(!shape.height&&layer!==(front?1:2))continue;
+    pieces.push({p:[m.x,m.y,0],render:()=>shape.height?importedBody(shape):importedOutline(shape)});
+   }
+  }
+  if(scene&&layer===1){
    const {x,y,h,r,head,top,tool}=scene.v;
    if(parts)pieces.push({p:[x,y,h/2],render:()=>{
     cylinder(x,y,.05,r,h-.05,'#b6c2c5');
@@ -136,7 +181,17 @@ function drawSolid(canvas,report,view,camera,selected){
   const depth=o=>o.depth??dot(eye,o.p);
   pieces.sort((a,b)=>depth(a)-depth(b)).forEach(o=>o.render());
  }
- if(!front)hardware();
+ const nearLayer=front?1:2,farLayer=3-nearLayer;
+ const hasFarSide=parts&&models.some(m=>(m.simplified?m.layer:1)===farLayer)||scene&&farLayer===1;
+ const hasBores=rows.length||board?.pads.some(p=>p.drill)||board?.vias.some(o=>o.through);
+ if(hasFarSide)hardware(farLayer);
+ // Punch holes only in the laminate. A bore must not erase components behind it.
+ // Reuse the transparent layer across frames, and skip it on boards without holes.
+ if(hasFarSide&&hasBores){
+  const film=canvas.fbLaminate??=document.createElement('canvas');
+  if(film.width!==W||film.height!==H){film.width=W;film.height=H}
+  ctx=film.getContext('2d');ctx.save();ctx.resetTransform();ctx.clearRect(0,0,W,H);
+ }
  // Extrude the same counterclockwise perimeter used in the 2D view.
  const outline=report.outline||contour.box([l,r,b,t]);
  const faces=[];
@@ -155,16 +210,25 @@ function drawSolid(canvas,report,view,camera,selected){
   if(board){
    const layer=front?1:2;
    const active=view.net&&netInk.colors(board).get(view.net);
+   if(view.pours){for(const fill of board.filled||[])if(fill.layer===layer){ctx.save();ctx.globalAlpha=view.net?(fill.net===view.net?.78:.10):.48;ctx.beginPath();for(const group of fill.groups)for(const ring of group.paths){ring.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath()}ctx.fillStyle=active&&fill.net===view.net?active:(layer===1?'#c28a4e':'#7797a8');ctx.fill('evenodd');ctx.restore()}}
    for(const o of board.lines)if(o.layer===layer)stroke([o.x,o.y,o.u,o.v],active&&view.net===o.net?active:active?'#277360':'#398574',o.w+(active&&o.net===view.net ? .13 : 0));
-   for(const o of board.pads)if(o.layer===layer){
+   for(const o of board.pads)if(o.layer===layer||o.drill){
     ctx.save();ctx.translate(o.x,o.y);ctx.rotate(o.angle*Math.PI/180);
     const fill=active&&o.net===view.net?active:grad(-o.w/2,0,o.w/2,0,['#c48942','#f4d388','#d2a054']);
-    if(o.round){ctx.scale(1,o.h/o.w);disc(0,0,o.w/2,fill)}else rect(-o.w/2,-o.h/2,o.w,o.h,fill,.04);ctx.restore();
+    if(o.round){ctx.scale(1,o.h/o.w);disc(0,0,o.w/2,fill)}else rect(-o.w/2,-o.h/2,o.w,o.h,fill,o.oval?Math.min(o.w,o.h)/2:.04);ctx.restore();
+   }
+   if(parts&&board.external)for(const m of models){
+    if(!m.simplified||m.layer!==layer||!m.height)continue;
+    ctx.save();ctx.translate(.12,-.14);ctx.beginPath();
+    partRing(m).forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();
+    ctx.fillStyle='#00100c4d';ctx.fill();ctx.restore();
    }
    if(front){
     for(const s of board.silk)stroke(s.points,'#e2eade',s.w);
     for(const o of board.letters)label(o.x,o.y,o.h,o.text,'#e3eee3');
-    if(parts)for(const {x,y,kind,w,h} of models){
+    // Only the built-in top-side models use the legacy rectangular shadow.
+    if(parts)for(const {x,y,kind,w,h,simplified} of models){
+     if(simplified)continue;
      const j=kind==='J',a=j?4.66:(w||2.26)/2,c=j?3.24:(h||1.26)/2;
      for(let i=1;i<=4;i++)rect(x-a-i*.08-.16,y-c-i*.08-.2,a*2+i*.16,c*2+i*.16,'#00100c23',.1);
     }
@@ -180,12 +244,73 @@ function drawSolid(canvas,report,view,camera,selected){
    if(Math.abs(shift)<r*2){ctx.globalCompositeOperation='destination-out';disc(x-sa*shift,y-ca*shift,r,'#000')}
    ctx.restore();disc(x,y,r,null,plated?'#dfb86f':'#92b6a3',.065);
   }
+  if(board)for(const o of board.pads)if(o.drill){
+   const {w:dw,h:dh,angle}=o.drill;
+   if(dw===dh){bore(o.x,o.y,dw/2,true);continue}
+   // A plated slot is the intersection of two capsule openings in this view.
+   const a=(o.angle+angle)*Math.PI/180,shift=thick*st/Math.abs(ct),radius=Math.min(dw,dh)/2;
+   ctx.save();ctx.translate(o.x,o.y);ctx.rotate(a);
+   rect(-dw/2,-dh/2,dw,dh,'#85552f',radius);ctx.clip();
+   ctx.globalCompositeOperation='destination-out';
+   rect(-dw/2-shift*(sa*Math.cos(a)+ca*Math.sin(a)),-dh/2-shift*(ca*Math.cos(a)-sa*Math.sin(a)),dw,dh,'#000',radius);
+   ctx.restore();
+  }
   if(board)for(const o of board.vias)if(o.through){disc(o.x,o.y,o.w/2,view.net&&view.net===o.net?netInk.colors(board).get(o.net):'#c79658');bore(o.x,o.y,o.d/2,true)}
   for(const p of rows)bore(p.x,p.y,p.r,false);
   ctx.restore();
   const p=rows[selected];if(p)disc(p.x,p.y,p.r+.52,null,p.fail?'#ff9079':'#a6dfc6',.13);
  }
- if(front)hardware();
+ if(ctx!==output){
+  ctx.restore();output.resetTransform();output.drawImage(ctx.canvas,0,0);ctx=output;
+ }
+ hardware(nearLayer);
+ // The translucent patch represents a flat inner wall at nominal dimensions.
+ // Highlight only the local nominal overlap, keeping tolerance warnings separate.
+ function highlightPart(a){
+  if(!a||!parts||Math.abs(ct)>.0001&&a.layer!==(front?1:2))return;
+  const sign=a.layer===1?1:-1,z=sign===1?0:-thick,tip=z+sign*(a.part||0),wall=a.plane==null?null:z+sign*a.plane;
+  const {x,y}=a,model=a.model,ring=a.diameter?Array.from({length:64},(_,i)=>[x+a.diameter/2*Math.cos(i*Math.PI/32),y+a.diameter/2*Math.sin(i*Math.PI/32)]):model?.simplified?partRing(model):null;
+  const radius=Math.max(1.1,(a.diameter||model?.w||0)*.5,(a.diameter||model?.h||0)*.5);
+  const accent=a.risk?'#ff7855':'#ffdb74';
+  function path(points,color,lineWidth=1.6,dash=[]){screen();ctx.setLineDash(dash);stroke(points.flatMap(project),color,lineWidth);ctx.setLineDash([])}
+  function perimeter(points,level,color,w,dash){path([...points,points[0]].map(([u,v])=>[u,v,level]),color,w,dash)}
+  ctx.save();
+  if(wall!=null){
+   const R=Math.max(radius*1.7,Math.min(6,width/px*.18));
+   const patch=[[x-R,y-R],[x+R,y-R],[x+R,y+R],[x-R,y+R]];
+   polygon(patch.map(([u,v])=>[u,v,wall]),'#87cce54d');perimeter(patch,wall,'#5ba0bd',1.5,[5,3]);
+  }
+  if(ring&&a.part){
+   const cut=wall!=null&&a.gap<0;
+   const start=cut?(sign===1?Math.max(z,wall):Math.min(z,wall)):z;
+   const fill=cut?'#f45637b8':a.risk?'#ff835652':'#ffdc6745';
+   for(let i=0;i<ring.length;i++){
+    const u=ring[i],v=ring[(i+1)%ring.length];
+    polygon([[...u,start],[...v,start],[...v,tip],[...u,tip]],fill);
+   }
+   perimeter(ring,z,'#fff5ce',1,[3,3]);perimeter(ring,tip,accent,2.2);
+   if(cut)perimeter(ring,start,'#fff1dd',1.6);
+  }else{
+   const [u,v]=project([x,y,tip]);screen();disc(u,v,Math.max(13,radius*px*1.18),'#ffe2ab20',accent,2.4);
+   if(!ring&&a.part)path([[x,y,z],[x,y,tip]],accent,2,[4,3]);
+  }
+  if(wall!=null&&Math.abs(st)>.16){
+   const R=radius*1.26,u=x+ca*R,v=y-sa*R;
+   path([[u,v,tip],[u,v,wall]],'#183e50',3.8);path([[u,v,tip],[u,v,wall]],accent,1.8);
+   for(const level of [tip,wall]){const [sx,sy]=project([u,v,level]);screen();stroke([sx-5,sy,sx+5,sy],'#1b4053',3.5);stroke([sx-5,sy,sx+5,sy],accent,1.7)}
+  }
+  const [u,v]=project([x,y,tip]);screen();
+  const tag=a.ref.length>18?a.ref.slice(0,16)+'…':a.ref;
+  ctx.font='600 13px Consolas, monospace';ctx.textBaseline='middle';ctx.textAlign='center';
+  const bw=ctx.measureText(tag).width+20,tx=Math.max(bw/2+4,Math.min(width-bw/2-4,u+(u>width*.62?-1:1)*(radius*px+44+bw/2))),ty=Math.max(19,Math.min(height-19,v-37));
+  if(u>=0&&u<=width&&v>=0&&v<=height){
+   stroke([u,v,tx,ty],'#142d3c',3);stroke([u,v,tx,ty],accent,1.5);disc(u,v,4,accent,'#183748',1.3);
+   rect(tx-bw/2,ty-12,bw,24,'#12364a',6);ctx.fillStyle='#fff';ctx.fillText(tag,tx,ty+1);
+  }
+  ctx.restore();
+ }
+ highlightPart(view.spot);
+
  screen();
  ctx.restore();
  return rows.map(p=>[...project([p.x,p.y,face]),Math.max(12,(p.r+.6)*px)]);

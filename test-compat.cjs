@@ -1,0 +1,17 @@
+'use strict';
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const {verify,task,steps}=require('./verify-response.cjs');
+const {proposal}=require('./cases.cjs');
+const html=fs.readFileSync(`${__dirname}/Far-Bridge-${steps.version}.html`,'utf8');
+assert(html.includes(`const FB_VERSION='${steps.version}'`));
+assert(html.includes(fs.readFileSync(__dirname+'/case-task.js','utf8')));
+assert(!/V0\.[689]　|离线原型 0\.9|version:'0\.9'|2\.0-preview\.html/.test(html));
+assert.equal(task,fs.readFileSync(__dirname+'/examples/task.txt','utf8'));
+const original=JSON.parse(task.split('\n').at(-1));
+assert(Object.values(original.results).every(r=>r.ok===false));
+assert(verify(JSON.stringify(proposal)).passed);
+assert(verify(JSON.stringify({...proposal,radius:9.5,relief:.25})).passed);
+assert(!verify(JSON.stringify({...proposal,limit:[1.75,1.6,1.86]})).passed);
+assert(!verify('{"radius":10}').passed);
+for(const raw of ['{}','{"ok":true}','{"radius":10,"rules":{}}','[]','x',' '.repeat(16001)])assert.throws(()=>verify(raw));
+console.log('Version, task identity, multiple valid solutions, off-limit changes and invalid submissions checked.');

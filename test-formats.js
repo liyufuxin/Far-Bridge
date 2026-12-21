@@ -1,0 +1,17 @@
+'use strict';
+const fs=require('node:fs'),a=require('node:assert/strict'),fmt=require('./formats'),ask=require('./question'),z=require('./bundle'),stack=require('./stack'),{contour}=require('./outline');
+const get=n=>fs.readFileSync('samples/'+n,'utf8'),k=get('Notch.kicad_pcb'),j=get('Tracks.json'),b=fmt.kicad(k),json=fmt.standard(j);
+a.deepEqual(contour.bounds(b.outline),[0,32,0,18]);a.equal(b.thickness,1.2);a.equal(b.pads[0].y,10.5);a.deepEqual(b.mounting,[{x:3,y:15,r:1,id:'P1'}]);a.equal(b.vias[0].d,.4);
+a.deepEqual(contour.bounds(json.outline),[0,30.48,0,20.32]);a.equal(json.vias[0].d,.508);a.equal(json.thickness,null);a.equal(ask.stats(json,'VCC').segments,3);a.equal(ask.stats(b,'+3V3').segments,2);a.equal(ask.stats(b,'+3V3').vias,1);
+const kc=outline=>`(kicad_pcb (net 1 "GND") ${outline} (segment (start 2 3) (end 3 3) (width 0.1) (layer "F.Cu") (net 1)))`;
+for(const s of ['(gr_rect (start 0 0)(end 10 10)(layer "Edge.Cuts"))','(gr_circle (center 5 5)(end 10 5)(layer "Edge.Cuts"))','(gr_arc (start 0 5)(mid 5 0)(end 10 5)(layer "Edge.Cuts"))(gr_line (start 10 5)(end 0 5)(layer "Edge.Cuts"))','(gr_poly (pts (xy 0 0)(xy 10 0)(xy 10 10)(xy 0 10))(layer "Edge.Cuts"))'])a.equal(fmt.kicad(kc(s)).lines.length,1);
+for(const text of [k.slice(0,-3),k.replace('132 60','130 60'),k.replace('120 72.5','131 73.5'),k.replace('(net 1 "+3V3")','(net 7 "V")'),kc('')])a.throws(()=>fmt.kicad(text));
+for(const text of ['{}','invalid',j.replace('"3"','"1"'),j.replace('4000 3000~gge1','4010 3000~gge1')])a.throws(()=>fmt.standard(text));
+const fan=fmt.read('Fan.epcb2',get('Fan.epcb2')),simple=fmt.read('SMD.epcb2',get('SMD.epcb2')),parts=stack.positions(fan,require('./fan-sample').models),q=s=>ask.parse(s,fan,parts);
+a.equal(ask.stats(fan,'VBUS5').segments,33);a.equal(ask.stats(simple,'VBUS5').segments<5,true);a.equal(stack.positions(simple).find(p=>p.id==='J1').height,null);
+a.deepEqual(q('帮我检查这块 PCB 的电源网络，看看有没有装配干涉风险。我的外壳内腔高度是 12 mm，支柱高度是 3 mm。如果有问题，给我修改建议。').dimensions,{lid:12,post:3});
+a.deepEqual(q('内腔7.95mm，支柱3mm，J1高3.25mm，各项公差±0.05mm').dimensions,{lid:7.95,post:3,part:3.25,tol:.05});a.deepEqual(q('检查J1，我有12mm内腔和3mm支柱').dimensions,{lid:12,post:3});a.equal(q('J1 高 2 mm').dimensions.part,2);a.equal(q('查 J1 高度').heightOnly,true);a.deepEqual(q('查电源网络').net,['VBUS5']);a.deepEqual(q('查 GND 和 VBUS5').net,['GND','VBUS5']);
+for(const s of ['删除走线','内腔1cm','查GND短路','检查J999','J1及U1干涉','检查VCC','内腔高-1','内腔6或7','内腔8，内腔9','板厚1.12345','支柱公差0.1','内腔8mm±0.1mm','J1 上盖公差另计'])a.throws(()=>q(s),s);
+const req={ticket:'X',net:'GND',ref:'J1',assembly:true};const ext=o=>ask.external(JSON.stringify(o),'X',fan,parts,'GND 和 J1');a.equal(ext(req).ref,'J1');for(const o of [{ticket:'Y'},{net:'VBUS5'},{net:'UNKNOWN'},{ref:'D2'},{gap:3},{ref:'C555'},{assembly:false}])a.throws(()=>ext({...req,...o}));
+async function main(){const buf=fs.readFileSync('samples/Boards.zip'),arr=z.catalog(buf);a.equal(arr.length,2);a.equal(Buffer.from(await arr[0].bytes()).toString(),get('Fan.epcb2'));a.throws(()=>z.catalog(buf.subarray(0,60)));const start=buf.readUInt32LE(buf.length-6);const locked=Buffer.from(buf);locked.writeUInt16LE(locked.readUInt16LE(start+8)|1,start+8);await a.rejects(z.catalog(locked)[0].bytes(),/已加密/);const bad=Buffer.from(buf);bad[start+16]^=1;await a.rejects(z.catalog(bad)[0].bytes(),/校验失败/);console.log('PASS format, geometry, natural language, model response, CRC, encrypted-flag rejection')}
+main().catch(e=>{console.error(e);process.exitCode=1});

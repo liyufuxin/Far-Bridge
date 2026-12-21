@@ -1,0 +1,14 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const read=name=>fs.readFileSync(path.join(__dirname,name),'utf8');
+const html=read(`Far-Bridge-${require('./version')}.html`),template=read('assembly.inc').trim();
+assert(html.includes(template),'打包后装配模板必须与源文件一致');
+const body=html.replace(/<script>[\s\S]*?<\/script>/g,'');
+const ids=Array.from(body.matchAll(/\bid="([A-Za-z][\w-]*)"/g),m=>m[1]);
+for(const id of ['fbInput','fbRun','save','assemblyOpen','stackSave','rangeSave','holeCheck','holeReserve','holeResult','solid','angle','parts'])assert.equal(ids.filter(x=>x===id).length,1,id);
+assert(!/<script src=|<link rel="stylesheet"/.test(body),'工作台依赖必须内嵌');
+const blocks=Array.from(html.matchAll(/<script>([\s\S]*?)<\/script>/g),m=>m[1]);
+for(const block of blocks)new vm.Script(block);
+const seq=['studio.js','assembly-practice.js','assembly.js','ask-ui.js'].map(name=>blocks.indexOf(read(name)));
+assert(seq.every((i,k)=>i>=0&&(!k||seq[k-1]<i)),'装配脚本必须为当前内容且顺序正确');
+console.log('PASS standalone HTML, assembly template, controls, script syntax and order');
