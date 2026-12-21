@@ -5,7 +5,7 @@ const bridgeCopper=(()=>{
  const requireShape=(ok,message)=>{if(!ok)throw Error(message)};
  const mm=n=>{requireShape(Number.isFinite(n)&&Math.abs(n)<4e6,'图元尺寸无效');return +(n*.0254).toFixed(5)};
  const size=n=>{const a=mm(n);requireShape(a>0,'图元尺寸须大于零');return a};
- function parse(text,edges=[0,60,0,40]){
+ function parse(text,edges=[0,60,0,40],expected,standalone=false){
   const live=new Map();
   for(const line of text.replace(/^\uFEFF/,'').trim().split(/\r?\n/)){
    if(!line.trim())continue;
@@ -20,11 +20,25 @@ const bridgeCopper=(()=>{
   requireShape(rows('DOCHEAD')[0]?.docType==='PCB'&&c&&c.originX===0&&c.originY===0,'仅支持零原点 .epcb2 板图');
   const outline=rows('POLY').filter(o=>o.layerId===11);
   const p=outline[0]?.path;
-  requireShape(outline.length===1&&p?.length===11&&p[2]==='L'&&p[0]===p[9]&&p[1]===p[10]&&!rows('LINE').concat(rows('ARC')).some(r=>r.layerId===11),'板框需为单个闭合矩形 POLY');
-  const corners=[0,3,5,7].map(j=>[mm(p[j]),mm(p[j+1])]);
-  const rect=typeof module==='undefined'?bounds(corners):require('./outline').bounds(corners);
-  requireShape(rect.every((n,i)=>Math.abs(edges[i]-n)<=.002),'板框与当前 DXF 不重合，已取消叠加');
-  const [l,r,b,t]=rect,inside=(x,y)=>x>=l-.002&&x<=r+.002&&y>=b-.002&&y<=t+.002;
+  requireShape(outline.length===1&&!rows('LINE').concat(rows('ARC')).some(r=>r.layerId===11),'板框需为单个闭合 POLY');
+  const shape=typeof module==='undefined'?contour:require('./outline').contour;
+  const points=shape.fromPCB(p,mm),rect=shape.bounds(points);
+  requireShape(standalone||rect.every((n,i)=>Math.abs(edges[i]-n)<=.002)&&shape.same(points,expected||shape.box(edges)),'板框与当前 DXF 不重合，请核对倒角和缺口');
+  const inside=(x,y)=>shape.signed(points,[x,y])>=-.002;
+  // A segment can leave a concave outline even with both ends inside.
+  const contained=(x,y,u,v)=>{
+   const a=[x,y],b=[u,v];if(!inside(x,y)||!inside(u,v))return false;
+   if(points.length===4&&shape.same(points,shape.box(rect)))return true;
+   const ts=[0,1],dx=u-x,dy=v-y;
+   for(let j=0;j<points.length;j++){
+    const [p,q]=points[j],[h,k]=points[(j+1)%points.length],rx=h-p,ry=k-q,det=dx*ry-dy*rx;
+    if(Math.abs(det)<1e-12)continue;
+    const t=((p-x)*ry-(q-y)*rx)/det,s=((p-x)*dy-(q-y)*dx)/det;
+    if(t>0&&t<1&&s>=0&&s<=1)ts.push(t);
+   }
+   ts.sort((a,b)=>a-b);
+   for(let j=1;j<ts.length;j++){const t=(ts[j-1]+ts[j])/2;if(!inside(x+dx*t,y+dy*t))return false}return true;
+  };
   const layers=rows('LAYER').filter(o=>['TOP','BOTTOM','SIGNAL','PLANE'].includes(o.layerType)&&o.use!==false).map(o=>({id:o.layerId,name:o.layerType==='TOP'?'顶层':o.layerType==='BOTTOM'?'底层':'内层 '+(o.layerId-14)}));
   requireShape(layers.every(o=>Number.isInteger(o.id)&&o.id>0&&o.id<=1024)&&layers.length<=66,'未知的走线层编号');
   requireShape(new Set(layers.map(o=>o.id)).size===layers.length,'铜层编号重复');
@@ -32,10 +46,11 @@ const bridgeCopper=(()=>{
   const net=o=>{const s=String(o.netName||'');requireShape(s.length<=240&&!/[\x00-\x1F]/.test(s),'网络名称异常');return s};
   const lines=[],pads=[],vias=[],silk=[],letters=[];
   let skipped=0;
+  requireShape(rows('LINE').length+rows('PAD').length+rows('VIA').length<=15500,'板图图元过多');
   for(const o of rows('LINE')){
    if(!byLayer(o.layerId)){if(o.netName)skipped++;continue}
    const [x,y,u,v]=[o.startX,o.startY,o.endX,o.endY].map(mm);
-   requireShape(inside(x,y)&&inside(u,v),'有走线超出当前板框');
+   requireShape(contained(x,y,u,v),'有走线超出当前板框');
    lines.push({layer:o.layerId,net:net(o),x,y,u,v,w:size(o.width)});
   }
   for(const o of rows('PAD')){
@@ -62,7 +77,9 @@ const bridgeCopper=(()=>{
   const phys=rows('LAYER_PHYS');
   const stack=phys.some(o=>o.material&&o.thickness>5)?phys.reduce((s,o)=>s+mm(o.thickness??0),0):0;
   const used=new Set([...lines,...pads].map(o=>o.layer));
-  return {layers:layers.filter(o=>used.has(o.id)).sort((a,b)=>(a.id===2?999:a.id)-(b.id===2?999:b.id)),lines,pads,vias,silk,letters,skipped,thickness:stack>.05&&stack<=10?+stack.toFixed(3):null};
+  const mounting=standalone?rows('PAD').filter(o=>o.hole&&!o.plated&&!o.netName&&o.hole.holeType==='ROUND'&&!o.padOffsetX&&!o.padOffsetY).map((o,i)=>({id:/^H[0-9]{1,5}$/.test(o.num)?o.num:'P'+(i+1),x:mm(o.centerX),y:mm(o.centerY),r:size(o.hole.width)/2})):[];
+  if(standalone)requireShape(mounting.length<=500,'非金属化孔过多');
+  return {...(standalone?{outline:points,mounting,curved:p.includes('ARC')||p[0]==='CIRCLE'}:{}),layers:layers.filter(o=>used.has(o.id)).sort((a,b)=>(a.id===2?999:a.id)-(b.id===2?999:b.id)),lines,pads,vias,silk,letters,skipped,thickness:stack>.05&&stack<=10?+stack.toFixed(3):null};
  }
  // A deliberately different teaching layout. Follow the same supply net across
  // four layers. It is scoped to the 2D x-ray view, never to the physical model.
@@ -89,6 +106,7 @@ const bridgeCopper=(()=>{
  }
  function models(board,reference){
   if(!board)return [];
+  if(typeof fanSample!=='undefined'&&board.pads.length===fanSample.copper.pads.length&&fanSample.copper.pads.every(p=>board.pads.some(o=>o.id===p.id&&o.layer===1&&o.net===p.net&&o.angle===0&&!o.round&&['x','y','w','h'].every(k=>Math.abs(o[k]-p[k])<.002))))return fanSample.models;
   const same=board.pads.length===reference.pads.length&&reference.pads.every(p=>board.pads.some(o=>o.id===p.id&&o.net===p.net&&o.layer===1&&o.angle===0&&!o.round&&['x','y','w','h'].every(k=>Math.abs(o[k]-p[k])<.002)));
   if(!same)return [];
   return ['J1','R1','R2','R3','D1'].map(id=>{
@@ -97,7 +115,7 @@ const bridgeCopper=(()=>{
    return {id,x:mean('x'),y:id==='J1'?2.66:mean('y'),kind:id[0]};
   });
  }
- return {parse,lesson,models};
+ return {parse,lesson,models,standalone:text=>parse(text,null,null,true)};
 })();
 if(typeof module!=='undefined'){
  module.exports=bridgeCopper;

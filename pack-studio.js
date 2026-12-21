@@ -6,7 +6,7 @@ for(const page of ['tolerance','access','fit','pair','index','assistant']){
  pages[page]=inline(page).replace(/<a href=[^>]+>(.*?)<\/a>/g,'<span>$1</span>');
  if(page==='index')pages[page]=pages[page].replace(/<small>.*?<h1>.*?<\/h1>/,'<h1>电气改版审查</h1>');
 }
-const src=inline('studio').replace('<link rel="stylesheet" href="studio.css">',()=>'<style>'+read('studio.css')+'</style>')
+const src=inline('studio').replace(/<link rel="stylesheet" href="([\w.-]+\.css)">/g,(_,f)=>'<style>'+read(f)+'</style>')
  .replace('src="bridge.png"','src="data:image/png;base64,'+fs.readFileSync(path.join(__dirname,'bridge.png')).toString('base64')+'"')
  .replace('<body>',()=>'<body><script>const packedPages='+JSON.stringify(pages).replaceAll('<','\\u003c')+'</script>');
-fs.writeFileSync(process.argv[2]||'Far-Bridge-1.6.html',src);
+fs.writeFileSync(process.argv[2]||'Far-Bridge-1.8.html',src);

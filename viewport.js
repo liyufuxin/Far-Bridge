@@ -5,14 +5,14 @@ const bridgeView=(()=>{
  const example=bridgeCopper.lesson(FB01D),overlays=new Map();
  const defaultCamera=()=>({zoom:1,dx:0,dy:0,yaw:-.40,tilt:.78});
  const cameras=[defaultCamera(),defaultCamera()];
- const state={space:false,parts:true,xray:false,example:false,layer:0,net:'',dim:.23};
+ const state={space:false,parts:true,xray:false,example:false,layer:0,net:'',dim:.23,network:true,names:true};
  let current,source,modelKey,liveTicket=0,hits=[],queued=0;
  const camera=()=>cameras[Number(current?.space||false)];
  const activeKey=()=>preview&&mode!==2?0:rev;
  const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
  function selectedBoard(){
   const key=activeKey();
-  return overlays.has(key)?overlays.get(key):key===3?null:{data:FB01D,name:'FB-01D'};
+  return overlays.has(key)?overlays.get(key):key===3?null:key===4?{data:fanSample.copper,name:'FB-02C'}:{data:FB01D,name:'FB-01D'};
  }
  function layerColor(id){return ({1:'#ff997b',2:'#76b9ff',15:'#6be1bf',16:'#e0a4ff'})[id]||`hsl(${(id*137)%360} 70% 72%)`}
  function art(v,x,y,s){
@@ -26,44 +26,76 @@ const bridgeView=(()=>{
    for(const p of b.silk)glyph+=`<polyline points="${p.points.join(' ')}" fill="none" stroke="#b5d7ca" stroke-width="${p.w}"/>`;
    for(const o of b.letters)if(!/^H[1-4]$/.test(o.text))glyph+=label(o.x,o.y,o.h,o.text,'#c8e1d7');
   }
+  const colors=netInk.colors(b), byNet=v.network;
+  const inkOf=o=>byNet?(colors.get(o.net)||'#8c9499'):layerColor(o.layer);
   const opacity=o=>(net&&o.net!==net) ? .15 : 1;
-  const meta=o=>xray?`data-net="${esc(o.net)}" opacity="${opacity(o)}"` : '';
-  const tooltip=o=>xray?`<title>${esc(o.net||'无网络')} · ${esc(b.layers.find(q=>o.layer===q.id)?.name||'过孔')}</title>`:'';
+  const meta=o=>`data-net="${esc(o.net)}"${o.id?` data-pad="${esc(o.id)}"`:""} data-copper="${o.layer||0}" opacity="${xray?opacity(o):1}"`;
+  const tooltip=o=>o.net?'':'<title>未命名网络</title>';
   const layers=[...b.layers].reverse().sort((a,b)=>Number(a.id===layer)-Number(b.id===layer));
   for(const {id} of layers){
    if(!xray&&id!==1)continue;
    const alpha=xray&&layer&&layer!==id?dim:1;
-   const ink=xray?layerColor(id):'#4d9883';
+
    glyph+=`<g data-layer="${id}" opacity="${alpha}" ${!alpha?'pointer-events="none"':''}>`;
    for(const p of b.lines)if(p.layer===id){
-    const sw=p.w+((xray&&net&&net===p.net) ? .13 : 0);
-    glyph+=`<path ${meta(p)} d="M${p.x} ${p.y}L${p.u} ${p.v}" stroke="${ink}" stroke-width="${sw}">${tooltip(p)}</path>`;
+    const sw=p.w+(xray&&net&&net===p.net ? .20 : 0)+(xray ? .085 : 0);
+    const ink=xray||byNet?inkOf(p):'#4d9883', dash=byNet&&xray?netInk.dash(id):'';
+    glyph+=`<path ${meta(p)} d="M${p.x} ${p.y}L${p.u} ${p.v}" stroke="transparent" stroke-width="${Math.max(.82,sw)}"/>`;
+    glyph+=`<path ${meta(p)} d="M${p.x} ${p.y}L${p.u} ${p.v}" stroke="${ink}" stroke-width="${sw}" stroke-dasharray="${dash||'none'}">${tooltip(p)}</path>`;
    }
    for(const o of b.pads)if(o.layer===id){
-    const c=xray?layerColor(id):'#e2b976';
+    const c=xray?inkOf(o):'#e2b976';
     glyph+=`<g ${meta(o)} transform="translate(${o.x} ${o.y}) rotate(${o.angle})">${tooltip(o)}`+(o.round?`<ellipse rx="${o.w/2}" ry="${o.h/2}" fill="${c}"/>`:rect(0,0,o.w,o.h,c))+`</g>`;
    }
    glyph+='</g>';
   }
-  for(const p of b.vias)glyph+=`<g ${meta(p)}>${tooltip(p)}${ring(p.x,p.y,p.w,p.d)}</g>`;
-  if(v.parts)for(const {x,y,id,kind} of v.models){
+  for(const p of b.vias)glyph+=`<g ${meta(p)}>${tooltip(p)}${ring(p.x,p.y,p.w,p.d).replace('#ecd596',byNet?inkOf(p):'#ecd596')}</g>`;
+  if(v.parts)for(const {x,y,id,kind,mark,w,h} of v.models){
    glyph+=`<g transform="translate(${x} ${y})" data-part="${id}" opacity="${xray ? .22 : 1}" pointer-events="none">`;
    if(kind==='J'){
     glyph+=rect(0,0,8.94,6.48,'#abbcc4',.42)+rect(0,-2.86,8.68,.48,'#e1e9e9',.13);
     for(const d of [-1,1])glyph+=rect(d*1.85,-1.14,.78,1.04,'#536771',.1)+rect(d*4.84,-.45,.8,1.02,'#d2dadd');
     glyph+=label(-1.07,.52,1.22,'J1','#203c45');
+   }else if(kind==='IC'||kind==='SMA'||kind==='TRIM'){
+    for(const p of b.pads)if(p.id.startsWith(id+'.'))glyph+=rect(p.x-x,p.y-y,p.w*.92,p.h*.74,'#cad6d6');
+    glyph+=rect(0,0,w,h,kind==='TRIM'?'#dcd9c6':'#172020',.16);
+    if(kind==='TRIM')glyph+=ring(0,0,2.85,2.4)+rect(0,0,1.7,.28,'#b7c3bd')+rect(0,0,.28,1.7,'#b7c3bd');
+    else if(kind==='SMA')glyph+=rect(0,1.4,w,.42,'#c8d2cc');
+    else glyph+=label(-.5,-.22,.58,id,'#ddd');
    }else{
-    glyph+=rect(0,0,2,1.25,kind==='D'?'#ffd5aa':'#16191b');
+    glyph+=rect(0,0,2,1.25,kind==='D'?'#ffd5aa':kind==='C'?'#c99456':kind==='NT'?'#427776':'#16191b');
     for(const d of [-1,1])glyph+=rect(.9*d,0,.4,1.25,'#cbd5d7');
-    glyph+=kind==='D'?rect(0,0,1.16,1,'#f3785f',.18):label(-.54,-.16,.42,id==='R1'?'102':'512','#edefee');
+    glyph+=kind==='D'?rect(0,0,1.16,1,'#f3785f',.18):label(-.54,-.16,.42,mark??(id==='R1'?'102':'512'),'#edefee');
    }
    glyph+='</g>';
   }
-  return glyph+'</g>';
+  glyph+='<g class="wireNames"></g></g>';return glyph;
+ }
+ function labelNets(container,v,lensScale=1){
+  const g=container.querySelector('.wireNames');if(!g||!v?.board||v.space)return;
+  const scale=(board.getScreenCTM()?.a||1)*v.origin.s*lensScale;
+  if(!v.names||v.tour||(!v.xray&&!v.network)){g.replaceChildren();return}
+  const colors=netInk.colors(v.board);
+  const txt=netInk.labels(v,report.outline,report.rows,scale).map(q=>{
+   const {name,x,y,ax,ay,width:w,height:h,size}=q,ink=v.network?colors.get(name):layerColor(q.layer);
+   return `<g data-net="${esc(name)}" data-copper="${q.layer}" class="wireName"><path d="M${ax} ${ay} L${x} ${y}" stroke="${ink}" stroke-width="${size*.092}"/><circle cx="${ax}" cy="${ay}" r="${size*.155}" fill="${ink}"/><g transform="translate(${x} ${y}) scale(1 -1)"><rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${size*.33}" fill="#101e20" stroke="${ink}" stroke-width="${size*.054}"/><text font-family="Consolas,monospace" font-weight="bold" font-size="${size}" y="${size*.33}" text-anchor="middle" fill="${ink}">${esc(q.title)}</text></g></g>`;
+  }).join('');g.innerHTML=txt;
+ }
+ function pickNet(n){if(!current?.board||!n)return;if(!current.xray){state.net='';state.layer=0}if(state.layer&&![...current.board.lines,...current.board.pads].some(a=>a.net===n&&a.layer===state.layer))state.layer=0;state.xray=true;state.net=state.net===n?'':n;el('netPick').value=state.net;redraw()}
+ function networkView(){if(activeKey()===4)overlays.delete(4);state.network=state.names=state.xray=true;state.space=state.example=false;state.net='';state.layer=0;source=undefined;redraw()}
+ function legend(b){
+  const row=el('netLegend');row.replaceChildren();if(!b)return;
+  const all=netInk.colors(b);
+  for(const [n,ink] of [...all].slice(0,32)){
+   const button=document.createElement('button');button.type='button';button.className='chip';button.dataset.key=n;button.textContent=n;
+   button.title=n+' '+netInk.describe(b,n);button.style.setProperty('--net',ink);button.onclick=()=>pickNet(n);row.append(button);
+  }
+  if(all.size>32){const more=document.createElement('span');more.textContent='其余 '+(all.size-32)+' 个可在「全部网络」中选择';row.append(more)}
+  const e=document.createElement('span');e.textContent=[b.layers.some(q=>q.id===1)?'实线 顶层':'',b.layers.some(q=>q.id===2)?'虚线 底层':'',b.layers.some(q=>q.id>2)?'点划线 内层':''].filter(Boolean).join(' · ');row.append(e);
  }
  function buildLayers(b){
   const layers=el('layerList'),select=el('netPick');layers.replaceChildren();select.replaceChildren(new Option('全部网络',''));
-  state.layer=0;state.net='';if(!b)return;
+  state.layer=0;state.net='';legend(b);if(!b)return;
   for(const {id,name} of [{id:0,name:'全部层'},...b.layers]){
    const item=document.createElement('button');item.dataset.layer=id;item.textContent=name;
    if(id)item.style.setProperty('--wire',layerColor(id));
@@ -88,45 +120,71 @@ const bridgeView=(()=>{
  }
  function showLens(){
   if(!current?.board||current.space||current.tour||!current.origin||!lens.hidden)return;
-  const {x,y,s}=current.origin,[l,r,b,t]=report.edges.map(e=>e.cad);
-  const fill='<rect x="'+(x+s*l)+'" y="'+(y-s*t)+'" width="'+s*(r-l)+'" height="'+s*(t-b)+'" fill="#162c28" stroke="#a0beaf"/>';
+  const {x,y,s}=current.origin;
+  const fill='<polygon points="'+report.outline.map(([u,v])=>(x+u*s)+','+(y-v*s)).join(' ')+'" fill="#162c28" stroke="#a0beaf"/>';
   const drill=report.rows.map(p=>circle(x+p.x*s,y-p.y*s,p.r*s,'#191919','#779286')).join('');
-  const wires=art({...current,xray:true,parts:false,net:current.xray?state.net:'',layer:current.xray?state.layer:0},x,y,s);
+  const lensView={...current,xray:true,parts:false,net:current.xray?state.net:'',layer:current.xray?state.layer:0};
+  const wires=art(lensView,x,y,s);
   glass.innerHTML=fill+wires.replace('id="copperArt"','')+drill;
-  lens.hidden=false;moveLens();
+  hover.hidden=true;lens.hidden=false;labelNets(glass,lensView,1.45);moveLens();
  }
  area.addEventListener('pointermove',e=>{cursor=[e.clientX,e.clientY];moveLens()});
  area.addEventListener('pointerleave',()=>{cursor=null;hideLens()});
  document.addEventListener('keyup',e=>{if(e.key.toLowerCase()==='x')hideLens()});
  window.addEventListener('blur',hideLens);
+ const hover=el('netHover');
+ area.addEventListener('pointermove',e=>{
+  const a=e.target.closest('[data-net]'),n=a?.dataset.net;hover.hidden=!n||current?.space||!lens.hidden||e.buttons>0;
+  if(hover.hidden)return;
+  const layer=current.board.layers.find(o=>o.id===+a.dataset.copper)?.name||'过孔';
+  hover.textContent=[n,netInk.describe(current.board,n),a.dataset.pad,layer].filter(Boolean).join(' · ');
+  const rect=area.getBoundingClientRect();hover.style.left=Math.max(0,Math.min(rect.width-hover.offsetWidth,e.clientX-rect.left+13))+'px';hover.style.top=Math.max(0,e.clientY-rect.top-hover.offsetHeight-10)+'px';
+ });
+ area.addEventListener('pointerleave',()=>hover.hidden=true);
  function update(){
+  hover.hidden=true;
   hideLens();
   const tour=root.classList.contains('tour'),key=activeKey(),overlay=selectedBoard(),data=overlay?.data;
   if(!tour&&modelKey!==key){modelKey=key;state.example=false;state.layer=0;state.net='';source=undefined;put('loadNotice','');put('overlayWarning','');Object.assign(cameras[0],defaultCamera());Object.assign(cameras[1],defaultCamera());el('angle').value='orbit'}
   const space=!tour&&state.space,xray=!tour&&!space&&state.xray,lesson=xray&&state.example&&key!==3&&data===FB01D;
   const pcb=tour?null:lesson?example:data;
-  if(!tour&&!space&&source!==pcb){source=pcb;buildLayers(pcb)}
-  const models=pcb?bridgeCopper.models(pcb,FB01D):[];
+  if(!tour&&source!==pcb){source=pcb;buildLayers(pcb)}
+  const models=pcb&&!pcb.skipped?bridgeCopper.models(pcb,FB01D):[];
   const hasParts=models.length>0||!!report.scene;
   const description=lesson?'四层教学示例 · 非 FB-01D 实际走线':pcb?`${overlay.name} · ${pcb.layers.length===1?pcb.layers[0].name+'走线':pcb.layers.length+' 个走线层'} · ${pcb.lines.length} 段线 · ${pcb.pads.length} 个焊盘`:'DXF 仅含机械轮廓，可叠加同板框的 .epcb2';
   const warning=(pcb?.skipped?` · ${pcb.skipped} 个未支持图元已略过`:'')+(data?.vias.some(o=>!o.through)?' · 层跨度未知的过孔仅在 2D 标记':'');
   const label=description+warning;
   const parts=state.parts&&hasParts&&!tour;
-  current={...state,board:pcb,models,tour,space,xray,parts};
+  current={...state,board:pcb,models,tour,space,xray,parts,lesson,pcbName:overlay?.name||null};
   el('viewControls').hidden=tour;
   board.toggleAttribute('hidden',space);canvas.hidden=!space;
   el('copperPanel').hidden=!xray;el('angle').hidden=!space;el('xray').hidden=space;
-  el('parts').disabled=!hasParts;el('parts').title=hasParts?'显示或隐藏元件，保留焊盘和检测结果':'未匹配元件模型，可在参数与图层叠加 FB-01D';
+  el('parts').disabled=!hasParts;el('parts').title=hasParts?'显示或隐藏元件，保留焊盘和检测结果':'当前板图没有匹配的简化元件模型';
   press('flat',!space);press('space',space);press('parts',parts);press('xray',xray);
+  press('netMode',state.network);press('netNames',state.names);put('netMode',state.network?'按网络':'按图层');
+  el('netMode').hidden=!pcb;el('netNames').hidden=!pcb||space||!xray&&!state.network;
+  el('netLegend').hidden=!pcb||!state.network;el('layerList').classList.toggle('byNet',state.network);
+  for(const a of el('netLegend').querySelectorAll('button'))a.setAttribute('aria-pressed',String(a.dataset.key===state.net));
   press('sampleStack',lesson);el('sampleStack').hidden=key===3||data!==FB01D;
   put('sampleStack',lesson?'返回实际走线':'四层示例');
-  el('layerList').hidden=!pcb;el('netPick').hidden=!pcb;el('importPCB').hidden=lesson;
+  el('layerList').hidden=!pcb;
+  // The 3D selector shares the actual board's selection, not the teaching overlay.
+  const pick=el('netPick'),anchor=el(space?'angle':'netMode');
+  if(space&&pick.previousElementSibling!==anchor)anchor.after(pick);
+  if(!space&&pick.nextElementSibling!==anchor)anchor.before(pick);
+  pick.hidden=!pcb||pick.options.length<2;pick.value=state.net;
+  if(pick.options.length)pick.options[0].textContent=space?'高亮网络':'全部网络';
+  pick.style.color=space&&state.net?netInk.colors(pcb).get(state.net):'';
+  el('importPCB').hidden=lesson||!!report.standalone;
   el('dimLabel').hidden=!pcb||pcb.layers.length<2||!state.layer;
   for(const btn of el('layerList').children)btn.setAttribute('aria-pressed',String(+btn.dataset.layer===state.layer));
-  let netMsg='';
+  let netMsg='';put('netChain','');
   if(xray&&pcb&&state.net){
    const match=p=>p.net===state.net,lines=pcb.lines.filter(match),pads=pcb.pads.filter(match),vias=pcb.vias.filter(match);
-   netMsg=` · ${state.net} 跨 ${new Set([...lines,...pads].map(o=>o.layer)).size} 层，${lines.length} 段线，${vias.length} 个过孔`;
+   const endpoints=pads.map(o=>o.id).filter(Boolean);
+   if(endpoints.length)put('netChain','焊盘　'+endpoints.slice(0,36).join(' · ')+(endpoints.length>36?'　等 '+endpoints.length+' 个':''));
+   const route=pcb.layers.filter(l=>[...lines,...pads].some(o=>o.layer===l.id)).map(l=>l.name).join(' / ');
+   netMsg=' · '+[state.net,netInk.describe(pcb,state.net),route,lines.length+' 段线',vias.length+' 个过孔'].filter(Boolean).join(' · ');
   }
   put('copperNote',label+(netMsg||(pcb?(matchMedia('(pointer:coarse)').matches?' · 点线高亮网络':' · 点线高亮网络，按住 X 局部透视'):'')));
   const overlayText=(data?overlay.name+(models.length?' · 简化元件':' · 无匹配模型'):'仅机械图')+warning;
@@ -134,10 +192,11 @@ const bridgeView=(()=>{
   const touch=matchMedia('(pointer:coarse)').matches;
   const tips3=touch?'单指旋转，双指平移和缩放':'拖动旋转，右键平移，滚轮缩放';
   const tips2=touch?'单指平移，双指缩放':'拖动平移，滚轮缩放，按住 X 局部透视';
-  const guide=space?`${overlayText} · ${height}　${tips3}`:xray?'':(data?overlayText+'　·　'+tips2:'DXF 仅机械图 · 在「参数与图层」叠加 PCB');
-  put('viewNote',tour?'':guide);put('overlayInfo',(lesson?'FB-01D':overlayText)+'。仅叠加走线和焊盘，孔位以当前图纸为准。');
-  put('clearCopper',data?'移除叠层':'恢复 FB-01D');el('clearCopper').hidden=!data&&key===3;
-  el('importPCB').disabled=el('loadCopper').disabled=!!(preview&&mode!==2);el('clearCopper').disabled=el('loadCopper').disabled;
+  const routeNote=space&&pcb&&state.net?[state.net,netInk.describe(pcb,state.net),pcb.layers.filter(l=>pcb.lines.some(p=>p.layer===l.id&&p.net===state.net)||pcb.pads.some(p=>p.layer===l.id&&p.net===state.net)).map(l=>l.name).join(' / '),'仅显示当前可见面'].filter(Boolean).join(' · '):'';
+  const guide=space?routeNote||`${overlayText} · ${height}　${tips3}`:xray?'':(data?overlayText+'　·　'+tips2:'DXF 仅机械图 · 在「参数与图层」叠加 PCB');
+  put('viewNote',tour?'':guide);put('overlayInfo',(lesson?'FB-01D':overlayText)+(report.standalone?'。独立板图仅预览，不套用定位销。':'。孔位以当前 DXF 为准。'));
+  put('clearCopper',data?'移除叠层':key===4?'恢复 FB-02C':'恢复 FB-01D');el('clearCopper').hidden=!data&&key===3||report.standalone;
+  el('importPCB').disabled=el('loadCopper').disabled=!!report.standalone||!!(preview&&mode!==2);el('clearCopper').disabled=el('loadCopper').disabled;
   return current;
  }
  function refresh(){
@@ -145,7 +204,7 @@ const bridgeView=(()=>{
   if(current.tour){board.style.transform='';return}
   const cam=camera();
   if(current.space){hits=drawSolid(canvas,report,current,cam,focus)}
-  else {board.style.transform=`translate(${cam.dx}px,${cam.dy}px) scale(${cam.zoom})`;moveLens()}
+  else {board.style.transform=`translate(${cam.dx}px,${cam.dy}px) scale(${cam.zoom})`;const g=board.querySelector('.wireNames');if(g){const key=cam.zoom+'-'+area.clientWidth+'-'+area.clientHeight;if(g.dataset.view!==key){g.dataset.view=key;labelNets(board,current)}}moveLens()}
  }
  function queue(){if(!queued)queued=requestAnimationFrame(()=>{queued=0;refresh()})}
  function redraw(){if(report)draw(report)}
@@ -160,7 +219,7 @@ const bridgeView=(()=>{
   canvas.hidden=true;board.removeAttribute('hidden');put('viewNote','');put('loadNotice','');put('overlayInfo','等待有效图纸');
   el('clearCopper').disabled=el('loadCopper').disabled=true;
  }
- function forgetImport(){overlays.delete(3);modelKey=null}
+ function forgetImport(data,name){overlays.delete(3);if(data)overlays.set(3,{data,name});modelKey=null;source=undefined}
  function reset(defaultAngle=true){Object.assign(camera(),defaultCamera());if(current.space&&defaultAngle)el('angle').value='orbit';refresh()}
  function zoomAt(factor,x=0,y=0){
   const cam=camera(),next=Math.max(.18,Math.min(30,cam.zoom*factor));
@@ -179,7 +238,7 @@ const bridgeView=(()=>{
    if(f.size>16*1024*1024)throw Error('请选择 16 MB 以内的 .epcb2');
    const contents=await f.text();
    if(token!==liveTicket||report!==initial)return;
-   const pcb=bridgeCopper.parse(contents,initial.edges.map(e=>e.cad));
+   const pcb=bridgeCopper.parse(contents,initial.edges.map(e=>e.cad),initial.outline);
    overlays.set(key,{name:f.name,data:pcb});state.example=false;state.xray=true;message('');redraw();
   }catch(err){if(token===liveTicket&&report===initial)message((err instanceof SyntaxError?'PCB 文本格式错误':err.message)+'。已保留原视图。')}
  };
@@ -193,11 +252,11 @@ const bridgeView=(()=>{
  el('xray').onclick=()=>{state.xray=!state.xray;state.example=false;redraw()};
  el('sampleStack').onclick=()=>{state.example=!state.example;redraw()};
  el('dimLayers').oninput=e=>{state.dim=+e.target.value/100;put('dimAmount',e.target.value+'%');redraw()};
- el('netPick').onchange=e=>{state.net=e.target.value;redraw()};
+ el('netMode').onclick=()=>{state.network=!state.network;redraw()};el('netNames').onclick=()=>{state.names=!state.names;redraw()};
+ el('netPick').onchange=e=>{state.net=e.target.value;if(state.space&&state.net)state.xray=true;if(state.net&&state.layer&&![...current.board.lines,...current.board.pads].some(a=>a.net===state.net&&a.layer===state.layer))state.layer=0;e.target.blur();redraw()};
  board.addEventListener('click',e=>{
   const n=e.target.closest('[data-net]')?.dataset.net;
-  if(!current?.xray||!n)return;
-  state.net=state.net===n?'':n;el('netPick').value=state.net;redraw();
+  if(current?.board&&n)pickNet(n);
  });
  el('expandBoard').onclick=()=>expand(!root.classList.contains('wideView'));
  el('homeView').onclick=()=>reset();el('larger').onclick=()=>zoomAt(1.3);el('smaller').onclick=()=>zoomAt(1/1.3);
@@ -267,5 +326,6 @@ const bridgeView=(()=>{
   e.preventDefault();
  });
  new ResizeObserver(queue).observe(area);
- return {art,update,refresh,clear,forgetImport};
+ function flatMechanical(){state.space=state.example=state.xray=false;state.net='';state.layer=0;source=undefined}
+ return {art,update,refresh,clear,forgetImport,networkView,flatMechanical,redraw};
 })();

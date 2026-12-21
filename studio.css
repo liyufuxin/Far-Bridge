@@ -213,3 +213,23 @@ body.wideView{overflow:hidden}.wideView #viewport{position:fixed;inset:0;height:
 #lens{position:absolute;z-index:2;transform:translate(-50%,-50%);width:min(240px,65vw,31vh);aspect-ratio:1;border:2px solid #97d9c8;overflow:hidden;pointer-events:none;border-radius:50%;box-shadow:0 6px 32px #000a;background:#191919}
 #lensGraphic{width:100%;height:100%;display:block}#lens>span{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);border-radius:12px;color:#bfe6db;background:#16201eeb;padding:2px 9px;font-size:12px;white-space:nowrap}
 #viewport:has(#lens:not([hidden])) #modelArea,#viewport:has(#lens:not([hidden])) #modelArea *{cursor:crosshair}
+
+#landing #fanDemo{display:block;margin:19px auto 0;color:#94dccd;font-size:14px;background:#1f3733;border:1px solid #385c54}
+#landing #tryDemo{color:#afb8b6;font-size:13px;margin-top:6px}
+#netLegend{display:flex;align-items:center;justify-content:center;gap:3px 5px;max-width:940px;flex-wrap:wrap;margin:5px auto 0}
+#netLegend span{font:12px system-ui;color:#acb8b5;white-space:nowrap}
+#desk #viewport #netLegend button{font:600 12px/1.25 Consolas,monospace;min-height:23px;padding:3px 6px;color:var(--net);border:1px solid transparent;border-radius:6px;max-width:155px;overflow:hidden;white-space:nowrap}
+#desk #viewport #netLegend button:before{content:'';flex:none;background:var(--net);width:7px;height:7px;border-radius:50%}
+#desk #viewport #netLegend button[aria-pressed=true],#desk #viewport #netLegend button:hover{border-color:var(--net);background:#222927}
+#desk #viewport #layerList.byNet button:before{display:none}#desk #layerList.byNet button[aria-pressed=true]{box-shadow:none}
+#netHover{position:absolute;z-index:1;background:#0f1719;color:#e1efed;padding:5px 9px;max-width:90%;overflow-wrap:anywhere;border-radius:6px;pointer-events:none;font-size:13px;border:1px solid #436358}
+#desk:has(#copperPanel:not([hidden])) #modelArea{height:clamp(270px,calc(100dvh - 446px),845px)}
+#desk #viewport #modelArea #netHover[hidden]{display:none}
+@media(max-width:680px){#desk:has(#copperPanel:not([hidden])) #modelArea{height:min(74vw,49dvh)}#netLegend{gap:1px;max-height:81px;overflow:auto}#desk #viewport #netLegend button{font-size:11px;padding:4px}#copperNote{line-height:1.45}#desk .deskTop .fileTitle{min-width:0}}
+
+@media(min-width:886px){body:not(.tour):not(.wideView) #desk:has(#assistantBox[hidden]) #modelArea{height:clamp(300px,calc(100dvh - 372px),850px)}body:not(.tour):not(.wideView) #desk:has(#assistantBox[hidden]):has(#copperPanel:not([hidden])) #modelArea{height:clamp(305px,calc(100dvh - 349px),855px)}}
+#desk #tabs button:disabled{opacity:.38;cursor:default}
+
+#netChain{display:block;max-width:min(785px,88vw);white-space:nowrap;overflow-x:auto;margin:0 auto;font:13px/1.7 Consolas,monospace;color:#d5e5e1;text-align:center}#netChain:empty{display:none}
+
+#viewControls #netPick{max-width:135px;min-width:88px;font-size:13px}#netPick{max-width:min(160px,40vw)}#copperNote,#viewNote{overflow-wrap:anywhere}#netChain{max-width:min(785px,100%,88vw)}

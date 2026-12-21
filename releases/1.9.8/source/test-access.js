@@ -1,0 +1,12 @@
+const {access,settings}=require('./access'),assert=require('node:assert/strict');
+const board=require('./fb01.json');
+const run=v=>access(board,{...settings,...v});
+const p=run({})[2];assert.equal(p.issue,'工具干涉');assert.equal(p.side.toFixed(2),'-1.00');assert.equal(p.headGap.toFixed(2),'1.00');
+assert.equal(run({x:50})[2].issue,'螺钉头干涉');
+assert.ok(run({x:46}).every(p=>p.issue==='无碰撞'));
+assert.equal(run({h:1})[2].driver,'高度避让');assert.equal(run({h:2})[2].driver,'接触');
+assert.equal(run({x:p.cx-8,y:p.cy})[2].driver,'接触');
+assert.equal(run({x:p.cx-6,y:p.cy})[2].issue,'螺钉头接触');
+assert.equal(run({x:12,y:5})[0].issue,'工具干涉');
+for(const bad of [{x:1},{tool:0},{h:NaN},{r:-1}])assert.throws(()=>run(bad));
+console.log('14 access checks passed');

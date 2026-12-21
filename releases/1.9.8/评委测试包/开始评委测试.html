@@ -1,0 +1,25 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Far Bridge · 开始测试 1.9.8</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#163a51;background:#f7f8f6;font:15px/1.68 'Segoe UI','Microsoft YaHei',sans-serif}main{max-width:914px;margin:auto;padding:24px 28px 40px}header,.brand,.row,.task{display:flex;align-items:center;gap:13px}header,.row{justify-content:space-between}header{padding-bottom:18px;border-bottom:1px solid #d3dfe1}.brand{font-size:20px;font-weight:720;letter-spacing:-.5px}.brand svg{width:29px;color:#0a678b}small,footer{color:#516c7a;font-size:13px}small{letter-spacing:.4px;font-weight:500}h1{font-size:28px;margin:23px 0 4px;letter-spacing:-.6px}h2{font-size:17px;margin:0}p{margin:4px 0 11px}a,button{color:#0a607f;font:inherit;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none}a#launch,button{padding:7px 16px;border-radius:7px}a#launch{background:#0e5c7d;color:#fff;white-space:nowrap}a#launch:hover{background:#144666}button{background:white;border:1px solid #c5d9e2;white-space:nowrap;margin-left:auto;min-width:92px}button:hover{background:#e7f2f5}article{background:white;border:1px solid #dce4e7;border-radius:13px;padding:16px 20px;margin:12px 0}h2 span{color:#167799;font-weight:600;margin-right:14px;font-size:15px}code{font:14px Consolas,monospace;color:#486477}.task{background:#f2f6f8;margin:10px 0 6px;padding:6px 8px 6px 13px;border-radius:8px;min-height:48px}summary{font-size:14px;color:#146685;cursor:pointer;user-select:none;padding-top:2px}details p{margin:7px 0 1px;font-size:14px}b{font-weight:650}.muted{color:#4a6374}.warn{color:#a13816}footer{font-size:14px;margin:17px 0 0}kbd{font:13px Consolas,monospace;color:#183e54}::selection{background:#b2e2f1}@media(max-width:610px){main{padding:16px}.brand{font-size:17px;gap:6px}.brand small{display:none}.row,.task{align-items:flex-start;flex-direction:column;gap:4px}.task{padding:12px}.row code{padding-left:30px}article{padding:14px}h1{font-size:23px}}
+</style>
+<main><header><div class="brand"><svg viewBox="0 0 28 22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M1 16h26M3 16 9 5h10l6 11M9 5v15m10 0V5L14 16 9 5"/></svg>Far Bridge <small>遥远的桥　/　1.9.8</small></div><a id="launch" href="Far-Bridge-1.9.8.html" target="_blank" rel="noopener">打开工作台　↗</a></header>
+<h1>选一张板，检查装配间隙</h1><p class="muted">完整解压后，用 Edge 或 Chrome 打开工作台。全程可离线，无需安装插件或登录。</p>
+<p>打开工作台后，从 <b>cases</b> 里的对应文件夹拖入板图，也可以点击工作台里的导入按钮。复制问题到「问板图」，点「检查」，再点右上角「导出报告」。建议先做案例 02，只需对照两个间隙值。</p>
+<article><div class="row"><h2><span>01</span>高电容与立式接口</h2><code>01-TypeC与高件 / Tall.epru</code></div>
+<div class="task"><span data-task>检查 J1 立式 Type-C 开窗，内腔 13，支柱 3</span><button>复制问题</button></div>
+<p>点「3D」选「前面」，在板图上按住左键，缓慢上下拖过侧视角。再切到「底面」。</p>
+<details><summary>核对间隙与 3D 遮挡</summary><p>J1 标称高 8 mm，平盖名义间隙 <b>+0.40 mm</b>。插拔尺寸待补。翻过侧视角时，高电容 C1 和接口 J1 露出板边的部分应连续可见。正对底面时，板材会挡住顶面元件。</p><p>选做「专项检查」时，按顺序填入演示值，单位均为 mm。开窗 12 × 6，外廓 11 × 5，横纵偏差 0.2 和 0.1，壳壁厚度 1.5，口面高度 8，可达深度 1，外部净空 22，外部所需 28。横纵单边余量为 +0.30 和 +0.40，口面内凹 1.90，插合、线缆余量分别为 <b class="warn">−0.90 和 −6.00</b>。</p></details></article>
+<article><div class="row"><h2><span>02</span>双面元件与公差</h2><code>02-双面公差 / Dual.epru</code></div>
+<div class="task"><span data-task>检查全部底面元件，支柱 1.85 mm，各项公差 ±0.05 mm</span><button>复制问题</button></div>
+<details><summary>核对最不利间隙</summary><p>C7 名义间隙 <b>+0.05 mm</b>，最不利为 <b class="warn">−0.05 mm</b>，存在干涉风险。J8 缺少高度。可在「装配剖面」选 J8，填入演示高度 2 mm，名义间隙应变为 −0.15 mm。</p></details></article>
+<article><div class="row"><h2><span>03</span>同名元件换板复核</h2><code>03-缺失数据 / SMD.epcb2</code></div>
+<div class="task"><span data-task>检查 J1 上盖间隙，内腔 13，支柱 3</span><button>复制问题</button></div>
+<details><summary>核对缺失尺寸与补填结果</summary><p>此板的 J1 应提示<b>待补元件装后高度</b>。先导出一次，再点「装配剖面」，给 J1 填入演示高度 9 mm，板厚为 1.6 mm，此时应显示上盖干涉 <b class="warn">0.60 mm</b>。可点「导出剖面报告」保存重算结果。</p><p>本例能读到 4 个安装孔，缺少可比较的元件外形，无法据此判断固定孔周围是否安全。</p></details></article>
+<footer>报告下载后可按 <kbd>Ctrl + J</kbd> 确认文件已保存。装配剖面中的重算报告也会出现在下载记录里。出现异常时请填写「评委验收记录空表.md」。你也可以导入自己的板图，并用手册或实测尺寸替换样例值。</footer>
+</main><script>
+for(const btn of document.querySelectorAll('button'))btn.onclick=async()=>{const q=btn.previousElementSibling;clearTimeout(btn.t);try{await navigator.clipboard.writeText(q.textContent);btn.textContent='已复制'}catch{const r=document.createRange(),s=window.getSelection();r.selectNodeContents(q);s.removeAllRanges();s.addRange(r);btn.textContent='请按 Ctrl+C'}btn.t=setTimeout(()=>btn.textContent='复制问题',2500)};
+</script></html>
+
+
+
+

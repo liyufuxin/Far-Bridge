@@ -1,0 +1,6 @@
+# Keep the verified release files byte-identical across Windows and Linux.
+releases/** -text
+*.dxf -text
+*.epru -text
+*.epcb2 -text
+*.epro2 -text

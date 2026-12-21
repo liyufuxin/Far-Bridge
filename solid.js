@@ -49,8 +49,8 @@ function drawSolid(canvas,report,view,camera,selected){
  }
  // A capsule extruded along Y. The opening, tongue and contacts sit on the
  // mating face. The steel jacket has separate side facets and a top seam.
- function usb(x,y){
-  const z=1.66,r=1.625,k=4.47-r,f=y-3.24,back=y+3.24,poly=[];
+ function usb(x,y,height=3.25){
+  const z=height/2,r=height/2,k=4.47-r,f=y-3.24,back=y+3.24,poly=[];
   const rim=['#75838d','#b1bac1','#53616d','#c5cfd5'];
   for(const side of [-1,1])for(const j of [2.27,5.85])box(x+5*side,j,.05,1.28,1.15,.42,rim);
   for(const side of [1,-1])for(let i=0;i<=22;i++){
@@ -82,14 +82,30 @@ function drawSolid(canvas,report,view,camera,selected){
    }
   }
  }
- function smd({x,y,kind,id}){
+ function smd({x,y,kind,id,mark,w,h,z=.7}){
+  if(kind==='IC'||kind==='TRIM'||kind==='SMA'){
+   const pins=board.pads.filter(p=>p.id.startsWith(id+'.'));
+   for(const p of pins)box(p.x,p.y,.045,p.w*.92,p.h*.76,.21,['#909796','#ccd2cf','#748580','#bdc4bd']);
+   const trim=kind==='TRIM';if(trim)z-=.33;
+   box(x,y,.15,w,h,z-.15,trim?['#acac9e','#c7caba','#939587','#dbdcca']:['#1b2221','#303a38','#242626','#2e3234']);
+   if(trim)cylinder(x,y,z,1.42,.33,'#537b92',true);
+   if(front){surface(trim?z+.33:z);
+    if(trim){stroke([x-.76,y,x+.76,y],'#1d394a',.27);stroke([x,y-.76,x,y+.76],'#1d394a',.27)}
+    else if(kind==='SMA'){rect(x-w/2,y+h*.25,w,.46,'#cbcfc1');label(x,y-.48,.55,'S4','#c2c7c4',true)}
+    else{label(x,y-.23,.42,id,'#bcc6c1',true);disc(x+(id==='U1'?.48:-.43),y+(id==='U1'?-1:1),.14,'#d3d2c2')}
+   }return;
+  }
+  if(kind==='C'||kind==='NT'){
+   box(x,y,.055,2,1.24,z-.075,kind==='C'?['#926641','#c7975c','#a3784b','#dab07e']:['#20483d','#457876','#346667','#578682']);
+   for(const dir of [-1,1])box(x+dir*.83,y,.05,.38,1.27,z-.05,['#b6c1be','#d8d8cf','#878c89','#e6e5e1']);return;
+  }
   const led=kind==='D',metal=['#a5a5a1','#878787','#65696f','#e0e3dc'];
-  box(x,y,.055,2,1.24,.53,led?['#ccad88','#eee2be','#b59070','#fff3d4']:['#51545a','#33363a','#303236','#242930']);
-  for(const side of [-1,1])box(x+side*.875,y,.05,.35,1.26,.57,metal);
+  box(x,y,.055,2,1.24,z-(led?.31:.085),led?['#ccad88','#eee2be','#b59070','#fff3d4']:['#51545a','#33363a','#303236','#242930']);
+  for(const side of [-1,1])box(x+side*.875,y,.05,.35,1.26,z-(led?.27:.05),metal);
   if(led){
-   box(x,y,.59,1.22,1.02,.28,['#a33b27','#dc5339','#9f3629','#eb7059']);
-   if(front){surface(.88);rect(x-.52,y-.32,1.04,.64,grad(x-.5,y-.3,x+.4,y+.25,['#ab3026','#ff8364','#ac2521']),.12);rect(x-.38,y+.14,.45,.07,'#ffdfce',.03)}
-  }else if(front){surface(.59);label(x,y-.15,.43,id==='R1'?'102':'512','#e4e5de',true)}
+   box(x,y,z-.27,1.22,1.02,.27,['#a33b27','#dc5339','#9f3629','#eb7059']);
+   if(front){surface(z);rect(x-.52,y-.32,1.04,.64,grad(x-.5,y-.3,x+.4,y+.25,['#ab3026','#ff8364','#ac2521']),.12);rect(x-.38,y+.14,.45,.07,'#ffdfce',.03)}
+  }else if(front){surface(z-.025);label(x,y-.15,.43,mark??(id==='R1'?'102':'512'),'#e4e5de',true)}
  }
  function cylinder(x,y,z,r,h,cap,metal=false){
   // In camera coordinates a circle projects to an ellipse with major axis X.
@@ -100,7 +116,7 @@ function drawSolid(canvas,report,view,camera,selected){
   ctx.beginPath();ctx.ellipse(u,front?v:c,R,V,0,0,2*Math.PI);ctx.fillStyle=cap;ctx.fill();
  }
  function hardware(){
-  const pieces=parts?models.map(o=>({p:[o.x,o.y,.45],render:()=>o.kind==='J'?usb(o.x,o.y):smd(o)})):[];
+  const pieces=parts?models.map(o=>({p:[o.x,o.y,.45],render:()=>o.kind==='J'?usb(o.x,o.y,o.z):smd(o)})):[];
   if(scene){
    const {x,y,h,r,head,top,tool}=scene.v;
    if(parts)pieces.push({p:[x,y,h/2],render:()=>{
@@ -121,24 +137,35 @@ function drawSolid(canvas,report,view,camera,selected){
   pieces.sort((a,b)=>depth(a)-depth(b)).forEach(o=>o.render());
  }
  if(!front)hardware();
- sides(l,b,-thick,w,h,thick,['#846c49','#5d523d','#75603e']);
- for(const [z,d,color] of [[-thick,.092,'#185347'],[-.09,.09,'#317965'],[-thick+.12,.025,'#bd965a'],[-.15,.025,'#cfaa6a']])sides(l,b,z,w,h,d,[color,color,color]);
+ // Extrude the same counterclockwise perimeter used in the 2D view.
+ const outline=report.outline||contour.box([l,r,b,t]);
+ const faces=[];
+ for(let i=0;i<outline.length;i++){
+  const [x,y]=outline[i],[u,v]=outline[(i+1)%outline.length],len=Math.hypot(u-x,v-y);
+  const nx=(v-y)/len,ny=(x-u)/len;if(nx*eye[0]+ny*eye[1]<=1e-7)continue;
+  faces.push({x,y,len,axis:[-ny,nx,0],light:Math.round(94+nx*8-ny*17),depth:dot(eye,[(x+u)/2,(y+v)/2,0])});
+ }
+ for(const {x,y,len,axis,light} of faces.sort((a,b)=>a.depth-b.depth)){
+  plane([x,y,-thick],axis,axisZ);rect(-.005,0,len+.01,thick,'rgb('+light+' '+(light*.86)+' '+(light*.61)+')');
+  for(const [z,d,color] of [[0,.092,'#185347'],[thick-.09,.09,'#317965'],[.12,.025,'#bd965a'],[thick-.15,.025,'#cfaa6a']])if(z>=0&&z+d<=thick+.001)rect(0,z,len,d,color);
+ }
  if(Math.abs(ct)>.00001){
-  surface(face);ctx.save();ctx.beginPath();ctx.rect(l,b,w,h);ctx.clip();
+  surface(face);ctx.save();ctx.beginPath();outline.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.clip();
   rect(l,b,w,h,grad(l,t,r,b,front?['#216e5d','#135447','#0a4039']:['#175f51','#104a3e','#0d3934']));
   if(board){
    const layer=front?1:2;
-   for(const o of board.lines)if(o.layer===layer)stroke([o.x,o.y,o.u,o.v],'#398574',o.w);
+   const active=view.net&&netInk.colors(board).get(view.net);
+   for(const o of board.lines)if(o.layer===layer)stroke([o.x,o.y,o.u,o.v],active&&view.net===o.net?active:active?'#277360':'#398574',o.w+(active&&o.net===view.net ? .13 : 0));
    for(const o of board.pads)if(o.layer===layer){
     ctx.save();ctx.translate(o.x,o.y);ctx.rotate(o.angle*Math.PI/180);
-    const fill=grad(-o.w/2,0,o.w/2,0,['#c48942','#f4d388','#d2a054']);
+    const fill=active&&o.net===view.net?active:grad(-o.w/2,0,o.w/2,0,['#c48942','#f4d388','#d2a054']);
     if(o.round){ctx.scale(1,o.h/o.w);disc(0,0,o.w/2,fill)}else rect(-o.w/2,-o.h/2,o.w,o.h,fill,.04);ctx.restore();
    }
    if(front){
     for(const s of board.silk)stroke(s.points,'#e2eade',s.w);
     for(const o of board.letters)label(o.x,o.y,o.h,o.text,'#e3eee3');
-    if(parts)for(const {x,y,kind} of models){
-     const j=kind==='J',a=j?4.66:1.13,c=j?3.24:.63;
+    if(parts)for(const {x,y,kind,w,h} of models){
+     const j=kind==='J',a=j?4.66:(w||2.26)/2,c=j?3.24:(h||1.26)/2;
      for(let i=1;i<=4;i++)rect(x-a-i*.08-.16,y-c-i*.08-.2,a*2+i*.16,c*2+i*.16,'#00100c23',.1);
     }
    }
@@ -153,10 +180,10 @@ function drawSolid(canvas,report,view,camera,selected){
    if(Math.abs(shift)<r*2){ctx.globalCompositeOperation='destination-out';disc(x-sa*shift,y-ca*shift,r,'#000')}
    ctx.restore();disc(x,y,r,null,plated?'#dfb86f':'#92b6a3',.065);
   }
-  if(board)for(const o of board.vias)if(o.through){disc(o.x,o.y,o.w/2,'#c79658');bore(o.x,o.y,o.d/2,true)}
+  if(board)for(const o of board.vias)if(o.through){disc(o.x,o.y,o.w/2,view.net&&view.net===o.net?netInk.colors(board).get(o.net):'#c79658');bore(o.x,o.y,o.d/2,true)}
   for(const p of rows)bore(p.x,p.y,p.r,false);
   ctx.restore();
-  const p=rows[selected];disc(p.x,p.y,p.r+.52,null,p.fail?'#ff9079':'#a6dfc6',.13);
+  const p=rows[selected];if(p)disc(p.x,p.y,p.r+.52,null,p.fail?'#ff9079':'#a6dfc6',.13);
  }
  if(front)hardware();
  screen();

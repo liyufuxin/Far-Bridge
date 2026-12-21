@@ -1,0 +1,77 @@
+{"type":"DOCHEAD","id":"board"}||{"docType":"PCB","uuid":"dual-fixture"}|
+{"type":"META","id":"m"}||{"title":"双面装配 · 尺寸测试样例"}|
+{"type":"CANVAS","id":"c"}||{"originX":0,"originY":0}|
+{"type":"LAYER","id":"t"}||{"layerId":1,"layerType":"TOP"}|
+{"type":"LAYER","id":"b"}||{"layerId":2,"layerType":"BOTTOM"}|
+{"type":"LAYER_PHYS","id":"core"}||{"material":"FR4","thickness":62.99212598425198}|
+{"type":"POLY","id":"frame"}||{"layerId":11,"path":[0,0,"L",1259.8425196850394,0,1259.8425196850394,629.9212598425197,1102.3622047244096,787.4015748031496,0,787.4015748031496,0,0]}|
+{"type":"COMPONENT","id":"cD8"}||{"layerId":1,"x":236.2204724409449,"y":590.5511811023622,"angle":0}|
+{"type":"ATTR","id":"D8Designator"}||{"parentId":"cD8","key":"Designator","value":"D8"}|
+{"type":"ATTR","id":"D8Footprint"}||{"parentId":"cD8","key":"Footprint","value":"libD8"}|
+{"type":"ATTR","id":"D83D Model Title"}||{"parentId":"cD8","key":"3D Model Title","value":"D8_L3-W2-H2.2"}|
+{"type":"PAD_NET","id":"[\"PAD_NET\",\"cD8\",\"1\",\"p1\"]"}||{"padNet":"GND"}|
+{"type":"PAD_NET","id":"[\"PAD_NET\",\"cD8\",\"2\",\"p2\"]"}||{"padNet":"VCC"}|
+{"type":"COMPONENT","id":"cR8"}||{"layerId":1,"x":866.1417322834646,"y":590.5511811023622,"angle":0}|
+{"type":"ATTR","id":"R8Designator"}||{"parentId":"cR8","key":"Designator","value":"R8"}|
+{"type":"ATTR","id":"R8Footprint"}||{"parentId":"cR8","key":"Footprint","value":"libR8"}|
+{"type":"ATTR","id":"R83D Model Title"}||{"parentId":"cR8","key":"3D Model Title","value":"R8_L2-W1-H0.6"}|
+{"type":"PAD_NET","id":"[\"PAD_NET\",\"cR8\",\"1\",\"p1\"]"}||{"padNet":"GND"}|
+{"type":"PAD_NET","id":"[\"PAD_NET\",\"cR8\",\"2\",\"p2\"]"}||{"padNet":"VCC"}|
+{"type":"COMPONENT","id":"cC7"}||{"layerId":2,"x":393.7007874015748,"y":275.5905511811024,"angle":0}|
+{"type":"ATTR","id":"C7Designator"}||{"parentId":"cC7","key":"Designator","value":"C7"}|
+{"type":"ATTR","id":"C7Footprint"}||{"parentId":"cC7","key":"Footprint","value":"libC7"}|
+{"type":"ATTR","id":"C73D Model Title"}||{"parentId":"cC7","key":"3D Model Title","value":"C7_L4-W2-H1.8"}|
+{"type":"PAD_NET","id":"[\"PAD_NET\",\"cC7\",\"1\",\"p1\"]"}||{"padNet":"GND"}|
+{"type":"PAD_NET","id":"[\"PAD_NET\",\"cC7\",\"2\",\"p2\"]"}||{"padNet":"VCC"}|
+{"type":"COMPONENT","id":"cR7"}||{"layerId":2,"x":787.4015748031496,"y":275.5905511811024,"angle":0}|
+{"type":"ATTR","id":"R7Designator"}||{"parentId":"cR7","key":"Designator","value":"R7"}|
+{"type":"ATTR","id":"R7Footprint"}||{"parentId":"cR7","key":"Footprint","value":"libR7"}|
+{"type":"ATTR","id":"R73D Model Title"}||{"parentId":"cR7","key":"3D Model Title","value":"R7_L2-W1-H0.6"}|
+{"type":"PAD_NET","id":"[\"PAD_NET\",\"cR7\",\"1\",\"p1\"]"}||{"padNet":"GND"}|
+{"type":"PAD_NET","id":"[\"PAD_NET\",\"cR7\",\"2\",\"p2\"]"}||{"padNet":"VCC"}|
+{"type":"COMPONENT","id":"cJ8"}||{"layerId":2,"x":1062.992125984252,"y":275.5905511811024,"angle":0}|
+{"type":"ATTR","id":"J8Designator"}||{"parentId":"cJ8","key":"Designator","value":"J8"}|
+{"type":"ATTR","id":"J8Footprint"}||{"parentId":"cJ8","key":"Footprint","value":"libJ8"}|
+{"type":"ATTR","id":"J83D Model Title"}||{"parentId":"cJ8","key":"3D Model Title","value":"J8_L4-W3"}|
+{"type":"PAD_NET","id":"[\"PAD_NET\",\"cJ8\",\"1\",\"p1\"]"}||{"padNet":"GND"}|
+{"type":"PAD_NET","id":"[\"PAD_NET\",\"cJ8\",\"2\",\"p2\"]"}||{"padNet":"VCC"}|
+{"type":"LINE","id":"t0"}||{"layerId":2,"netName":"VCC","width":11.023622047244096,"startX":472.4409448818898,"startY":275.5905511811024,"endX":472.4409448818898,"endY":354.33070866141736}|
+{"type":"LINE","id":"t1"}||{"layerId":2,"netName":"VCC","width":11.023622047244096,"startX":472.4409448818898,"startY":354.33070866141736,"endX":1102.3622047244096,"endY":354.33070866141736}|
+{"type":"LINE","id":"t2"}||{"layerId":2,"netName":"VCC","width":11.023622047244096,"startX":1102.3622047244096,"startY":354.33070866141736,"endX":1141.732283464567,"endY":314.96062992125985}|
+{"type":"LINE","id":"t3"}||{"layerId":2,"netName":"VCC","width":11.023622047244096,"startX":1141.732283464567,"startY":314.96062992125985,"endX":1141.732283464567,"endY":275.5905511811024}|
+{"type":"LINE","id":"t4"}||{"layerId":2,"netName":"VCC","width":11.023622047244096,"startX":826.7716535433071,"startY":275.5905511811024,"endX":826.7716535433071,"endY":354.33070866141736}|
+{"type":"LINE","id":"t5"}||{"layerId":2,"netName":"GND","width":11.023622047244096,"startX":314.96062992125985,"startY":275.5905511811024,"endX":314.96062992125985,"endY":196.8503937007874}|
+{"type":"LINE","id":"t6"}||{"layerId":2,"netName":"GND","width":11.023622047244096,"startX":314.96062992125985,"startY":196.8503937007874,"endX":984.2519685039371,"endY":196.8503937007874}|
+{"type":"LINE","id":"t7"}||{"layerId":2,"netName":"GND","width":11.023622047244096,"startX":984.2519685039371,"startY":196.8503937007874,"endX":984.2519685039371,"endY":275.5905511811024}|
+{"type":"LINE","id":"t8"}||{"layerId":2,"netName":"GND","width":11.023622047244096,"startX":748.0314960629921,"startY":275.5905511811024,"endX":748.0314960629921,"endY":196.8503937007874}|
+{"type":"LINE","id":"t9"}||{"layerId":1,"netName":"GND","width":11.023622047244096,"startX":177.16535433070868,"startY":590.5511811023622,"endX":177.16535433070868,"endY":511.8110236220473}|
+{"type":"LINE","id":"t10"}||{"layerId":1,"netName":"GND","width":11.023622047244096,"startX":177.16535433070868,"startY":511.8110236220473,"endX":826.7716535433071,"endY":511.8110236220473}|
+{"type":"LINE","id":"t11"}||{"layerId":1,"netName":"GND","width":11.023622047244096,"startX":826.7716535433071,"startY":511.8110236220473,"endX":826.7716535433071,"endY":590.5511811023622}|
+{"type":"LINE","id":"t12"}||{"layerId":1,"netName":"VCC","width":11.023622047244096,"startX":295.2755905511811,"startY":590.5511811023622,"endX":295.2755905511811,"endY":669.2913385826772}|
+{"type":"LINE","id":"t13"}||{"layerId":1,"netName":"VCC","width":11.023622047244096,"startX":295.2755905511811,"startY":669.2913385826772,"endX":905.511811023622,"endY":669.2913385826772}|
+{"type":"LINE","id":"t14"}||{"layerId":1,"netName":"VCC","width":11.023622047244096,"startX":905.511811023622,"startY":669.2913385826772,"endX":905.511811023622,"endY":590.5511811023622}|
+{"type":"DOCHEAD","id":"fpD8"}||{"docType":"FOOTPRINT","uuid":"libD8"}|
+{"type":"CANVAS","id":"fc"}||{"originX":0,"originY":0}|
+{"type":"POLY","id":"outline"}||{"layerId":48,"path":[-59.05511811023622,-39.37007874015748,"L",59.05511811023622,-39.37007874015748,59.05511811023622,39.37007874015748,-59.05511811023622,39.37007874015748,-59.05511811023622,-39.37007874015748]}|
+{"type":"PAD","id":"p1"}||{"num":"1","layerId":1,"centerX":-59.05511811023622,"centerY":0,"padAngle":0,"defaultPad":{"padType":"RECT","width":27.559055118110237,"height":62.99212598425198}}|
+{"type":"PAD","id":"p2"}||{"num":"2","layerId":1,"centerX":59.05511811023622,"centerY":0,"padAngle":0,"defaultPad":{"padType":"RECT","width":27.559055118110237,"height":62.99212598425198}}|
+{"type":"DOCHEAD","id":"fpR8"}||{"docType":"FOOTPRINT","uuid":"libR8"}|
+{"type":"CANVAS","id":"fc"}||{"originX":0,"originY":0}|
+{"type":"POLY","id":"outline"}||{"layerId":48,"path":[-39.37007874015748,-19.68503937007874,"L",39.37007874015748,-19.68503937007874,39.37007874015748,19.68503937007874,-39.37007874015748,19.68503937007874,-39.37007874015748,-19.68503937007874]}|
+{"type":"PAD","id":"p1"}||{"num":"1","layerId":1,"centerX":-39.37007874015748,"centerY":0,"padAngle":0,"defaultPad":{"padType":"RECT","width":27.559055118110237,"height":31.49606299212599}}|
+{"type":"PAD","id":"p2"}||{"num":"2","layerId":1,"centerX":39.37007874015748,"centerY":0,"padAngle":0,"defaultPad":{"padType":"RECT","width":27.559055118110237,"height":31.49606299212599}}|
+{"type":"DOCHEAD","id":"fpC7"}||{"docType":"FOOTPRINT","uuid":"libC7"}|
+{"type":"CANVAS","id":"fc"}||{"originX":0,"originY":0}|
+{"type":"POLY","id":"outline"}||{"layerId":48,"path":[-78.74015748031496,-39.37007874015748,"L",78.74015748031496,-39.37007874015748,78.74015748031496,39.37007874015748,-78.74015748031496,39.37007874015748,-78.74015748031496,-39.37007874015748]}|
+{"type":"PAD","id":"p1"}||{"num":"1","layerId":1,"centerX":-78.74015748031496,"centerY":0,"padAngle":0,"defaultPad":{"padType":"RECT","width":27.559055118110237,"height":62.99212598425198}}|
+{"type":"PAD","id":"p2"}||{"num":"2","layerId":1,"centerX":78.74015748031496,"centerY":0,"padAngle":0,"defaultPad":{"padType":"RECT","width":27.559055118110237,"height":62.99212598425198}}|
+{"type":"DOCHEAD","id":"fpR7"}||{"docType":"FOOTPRINT","uuid":"libR7"}|
+{"type":"CANVAS","id":"fc"}||{"originX":0,"originY":0}|
+{"type":"POLY","id":"outline"}||{"layerId":48,"path":[-39.37007874015748,-19.68503937007874,"L",39.37007874015748,-19.68503937007874,39.37007874015748,19.68503937007874,-39.37007874015748,19.68503937007874,-39.37007874015748,-19.68503937007874]}|
+{"type":"PAD","id":"p1"}||{"num":"1","layerId":1,"centerX":-39.37007874015748,"centerY":0,"padAngle":0,"defaultPad":{"padType":"RECT","width":27.559055118110237,"height":31.49606299212599}}|
+{"type":"PAD","id":"p2"}||{"num":"2","layerId":1,"centerX":39.37007874015748,"centerY":0,"padAngle":0,"defaultPad":{"padType":"RECT","width":27.559055118110237,"height":31.49606299212599}}|
+{"type":"DOCHEAD","id":"fpJ8"}||{"docType":"FOOTPRINT","uuid":"libJ8"}|
+{"type":"CANVAS","id":"fc"}||{"originX":0,"originY":0}|
+{"type":"POLY","id":"outline"}||{"layerId":48,"path":[-78.74015748031496,-59.05511811023622,"L",78.74015748031496,-59.05511811023622,78.74015748031496,59.05511811023622,-78.74015748031496,59.05511811023622,-78.74015748031496,-59.05511811023622]}|
+{"type":"PAD","id":"p1"}||{"num":"1","layerId":1,"centerX":-78.74015748031496,"centerY":0,"padAngle":0,"defaultPad":{"padType":"RECT","width":27.559055118110237,"height":94.48818897637797}}|
+{"type":"PAD","id":"p2"}||{"num":"2","layerId":1,"centerX":78.74015748031496,"centerY":0,"padAngle":0,"defaultPad":{"padType":"RECT","width":27.559055118110237,"height":94.48818897637797}}|

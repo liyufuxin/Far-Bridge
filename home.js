@@ -2,27 +2,49 @@
  const root=document.body,ask=$('ask'),drawing=$('drawing');let task=0,busy=false,failed=false;
  function screen(home){
   root.classList.toggle('home',home);root.classList.remove('mobileMenu');
-  if(home){drawing.selectedIndex=rev;drawing.onchange();put('notice','');ask.focus()}
+  if(home){drawing.selectedIndex=drawings[rev]?rev:-1;drawing.onchange();failed=!drawings[rev];put('notice','');ask.focus()}
   scrollTo(0,0);
  }
  function setTask(i){task=i;pressed('choices',i);put('notice','');ask.value='';ask.placeholder=['输入要求，例如，帮我修复 H3 孔位偏移','按当前公差检查四孔，参数可在结果页调整','例如，螺丝刀直径 10 mm，最小间隙 0.5 mm'][i];ask.readOnly=i===1}
  function start(){
-  if(busy||failed){put('notice','请重新导入或选择一张示例图纸。');return;}
+  if(busy||failed||drawing.selectedIndex<0||!drawings[drawing.selectedIndex]){put('notice','请重新导入或选择一张示例图纸。');return;}
   const q=ask.value.trim();if(task===2)$('query').value=q||'螺丝刀直径 10 mm，最小间隙 0.5 mm';
   mode=task;selectFile(drawing.selectedIndex);$('bottom').firstElementChild.click();screen(false);
-  if(task===0&&report){$('cmd').value=q||'检查并修复干涉';if(q)$('sendCmd').click()}
+  if(task===0&&report&&!report.outlineOnly){$('cmd').value=q||'检查并修复干涉';if(q)$('sendCmd').click()}
  }
  drawing.onchange=()=>{failed=false;put('notice','');Array.from($('files').children).forEach((b,i)=>b.classList.toggle('selected',i===drawing.selectedIndex))};
  $('homeBtn').onclick=()=>{setTask(0);screen(true)};
  $('resume').onclick=()=>{if(root.classList.contains('home')&&!failed&&!busy&&drawing.selectedIndex!==rev){mode=0;selectFile(drawing.selectedIndex)}screen(false)};
  $('pick').onclick=$('attach').onclick=()=>$('file').click();
- $('files').addEventListener('click',()=>screen(false));
- const read=$('file').onchange;
- $('file').onchange=async e=>{
-  const home=root.classList.contains('home');if(!e.target.files.length)return;
-  busy=true;$('go').disabled=true;put('notice','正在读取图纸…');
-  try{await read(e);if(report&&rev===3){drawing.options[3]=new Option(names[3]);drawing.selectedIndex=3;drawing.onchange();root.classList.remove('mobileMenu')}else {failed=true;drawing.selectedIndex=-1;put('notice',$('error').textContent)}}finally{busy=false;$('go').disabled=false;if(home)ask.focus()}
- };
+ $('files').addEventListener('click',e=>{screen(false);if(e.target.id==='fanFile'&&report)bridgeView.networkView()});
+ let importId=0;
+ async function receive(files,dropped=false){
+  const f=files[0],count=files.length;if(!count&&!dropped)return;
+  if(saved)leave();
+  const home=root.classList.contains('home'),ticket=++importId;
+  busy=true;failed=false;$('go').disabled=true;put('notice','正在读取图纸…');
+  try{
+   const result=await importDrawing(f,count);if(ticket!==importId)return;
+   if(result&&result===report&&rev===3){
+    drawing.options[3]=new Option(names[3]);drawing.selectedIndex=3;drawing.onchange();root.classList.remove('mobileMenu');
+    if(dropped||report.outlineOnly)screen(false);
+    if(dropped){record('拖入图纸 · '+report.file);scrollTo(0,0)}
+   }else if(!report){failed=true;drawing.selectedIndex=-1;put('notice',$('error').textContent)}
+   else{drawing.selectedIndex=rev;drawing.onchange()}
+  }finally{if(ticket===importId){busy=false;$('go').disabled=false;if(home&&root.classList.contains('home'))ask.focus()}}
+ }
+ $('file').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';return receive(files)};
+ $('dropPick').onclick=()=>$('file').click();
+ const hasFile=e=>Array.from(e.dataTransfer?.types||[]).includes('Files');
+ let depth=0;
+ const endDrop=()=>{depth=0;root.classList.remove('dropping')};
+ const blocked=()=>document.querySelector('dialog[open]');
+ document.addEventListener('dragenter',e=>{if(!hasFile(e))return;e.preventDefault();if(blocked())return;depth++;root.classList.add('dropping')});
+ document.addEventListener('dragover',e=>{if(!hasFile(e))return;e.preventDefault();e.dataTransfer.dropEffect=blocked()?'none':'copy';if(!blocked())root.classList.add('dropping')});
+ document.addEventListener('dragleave',e=>{if(!hasFile(e))return;if(--depth<=0||!e.relatedTarget&&e.clientX<=0&&e.clientY<=0)endDrop()});
+ document.addEventListener('dragend',endDrop);window.addEventListener('blur',endDrop);
+ document.addEventListener('drop',e=>{if(!hasFile(e))return;e.preventDefault();endDrop();if(!blocked())receive(Array.from(e.dataTransfer.files),true)});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')endDrop()});
  $('go').onclick=start;
  ask.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();start()}};
  Array.from($('choices').children).forEach((b,i)=>b.onclick=()=>{if(task!==i)setTask(i);ask.focus()});
@@ -87,7 +109,9 @@
  $('guardClose').onclick=()=>root.classList.contains('complete')?leave():panel.close();
  panel.addEventListener('cancel',e=>{if(root.classList.contains('complete')){e.preventDefault();leave()}});
  document.addEventListener('keydown',e=>{if(saved&&e.key==='Escape'&&!panel.open)leave()});
+ $('fanDemo').onclick=()=>{setTask(0);drawing.selectedIndex=4;drawing.onchange();mode=0;screen(false);selectFile(4);bridgeView.networkView()};
  setTask(0);screen(!['#workbench','#3d','#xray'].includes(location.hash));
+ if(location.hash==='#fan')$('fanDemo').click();
  if(location.hash==='#demo')begin();
  if(location.hash==='#3d'||location.hash==='#xray'){
   selectFile(0);$(location.hash==='#3d'?'space':'xray').click();

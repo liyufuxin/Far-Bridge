@@ -12,6 +12,8 @@ for(const [text,expected] of [[drawing(),[]],[drawing(0,60.5),['右边','宽度'
  assert.deepEqual(changes.map(r=>r.name),expected);
  assert.ok(changes.every(r=>Math.abs(r.delta-.5)<.00001));
 }
-for(const [key,value] of [['Outline','Other'],['70\r\n1','70\r\n0'],['90\r\n4','42\r\n0.5\r\n90\r\n4'],['10\r\n60','10\r\n59'],['$INSUNITS\n70\n4','$INSUNITS\n70\n1']])assert.throws(()=>compareOutline(data,drawing().replace(key,value)));
-console.log('3 outline comparisons and 5 invalid inputs passed');
+for(const [key,value] of [['Outline','Other'],['70\r\n1','70\r\n0'],['90\r\n4','42\r\n0.5\r\n90\r\n4'],['$INSUNITS\n70\n4','$INSUNITS\n70\n1']])assert.throws(()=>compareOutline(data,drawing().replace(key,value)));
+console.log('3 outline comparisons and 4 invalid inputs passed');
 if(process.argv[2])require('node:fs').writeFileSync(process.argv[2],drawing(0,60.5));
+
+assert(compareOutline(data,drawing().replace('10\r\n60','10\r\n59')).some(x=>x.name==='外形不同'));

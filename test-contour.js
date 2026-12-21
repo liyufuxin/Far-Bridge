@@ -1,0 +1,33 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('fs');
+const {contour:g,compareOutline}=require('./outline'),{resolveDrawing}=require('./view'),base=require('./fb01.json'),pcb=require('./copper'),fan=require('./fan-sample');
+const wrap=(entities)=>[0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1015',9,'$INSUNITS',70,4,0,'ENDSEC',0,'SECTION',2,'ENTITIES',...entities,0,'ENDSEC',0,'EOF',''].join('\r\n');
+const shape=ps=>[0,'LWPOLYLINE',100,'AcDbEntity',8,'Outline',100,'AcDbPolyline',90,ps.length,70,1,...ps.flatMap(([x,y,g])=>[10,x,20,y,...(g?[42,g]:[])])];
+const hole=(id,x,y)=>[0,'CIRCLE',100,'AcDbEntity',8,id,100,'AcDbCircle',10,x,20,y,30,0,40,1.7];
+const L=[[0,0],[60,0],[60,16],[24,16],[24,40],[0,40]];
+const red=wrap([...shape(L),...[[5,5],[55,5],[55,35],[5,35]].flatMap(([x,y],i)=>hole('H'+(i+1),x,y))]);
+const circle=wrap([0,'CIRCLE',100,'AcDbEntity',8,'Outline',100,'AcDbCircle',10,20,20,20,30,0,40,20]);
+const rounded=wrap(shape([[0,0],[34,0,Math.tan(Math.PI/8)],[40,6],[40,26],[0,26]]));
+const line=(x,y,u,v)=>[0,'LINE',100,'AcDbEntity',8,'Outline',100,'AcDbLine',10,x,20,y,30,0,11,u,21,v,31,0];
+const arc=(x,y,r,start,end)=>[0,'ARC',100,'AcDbEntity',8,'Outline',100,'AcDbCircle',10,x,20,y,30,0,40,r,100,'AcDbArc',50,start,51,end];
+const exploded=[...line(40,26,40,6),...line(34,0,0,0),...line(0,26,40,26),...arc(34,6,6,270,0),...line(0,0,0,26)];
+assert(g.same(g.read(wrap(exploded)).points,g.read(rounded).points));
+assert.throws(()=>g.read(wrap([...exploded,...line(0,0,34,0)])));
+assert.throws(()=>g.read(wrap([...exploded,...shape(L)])));
+assert.throws(()=>g.read(wrap([...line(0,0,2,2),...line(2,2,4,0)])));
+assert.throws(()=>g.read(wrap(arc(3,3,2,90,90))));
+const noPins=wrap(shape(L)),two=wrap([...shape(L),...hole('H1',4,4),...hole('H2',12,33)]);
+const l=resolveDrawing(base,red);assert(l.views[2].wall<0&&l.views[3].wall>0);assert(l.edges.at(-1).name==='外形不同');assert.equal(g.area(l.outline),1536);
+assert(g.same(g.clean([...L].reverse()),L));assert(g.same(g.clean([L[0],[3,0],...L.slice(1)]),L));
+for(const s of [circle,rounded,noPins,two]){assert(resolveDrawing(base,s,true).outlineOnly);assert.throws(()=>resolveDrawing(base,s))}
+assert.equal(g.read(circle).curved,true);assert(Math.abs(g.area(g.read(circle).points)-Math.PI*400)<.1);
+assert(g.same(g.fromPCB(['CIRCLE',20,20,20],x=>x),g.read(circle).points));
+assert(g.same(g.fromPCB([0,0,'L',34,0,'ARC',90,40,6,'L',40,26,0,26,0,0],x=>x),g.read(rounded).points));
+for(const p of [[[0,0],[6,6],[0,6],[6,0]],[[0,0],[3,0],[2,0],[2,3]],[[0,0],[3,0],[3,3],[3,3]]])assert.throws(()=>g.clean(p));
+assert.throws(()=>g.read(wrap([...shape(L),...shape([[2,2],[3,2],[3,3]])])));
+const raw=(type,obj,id=type)=>JSON.stringify({type,id})+'||'+JSON.stringify(obj)+'|';
+const testLine=(x,u)=>[raw('DOCHEAD',{docType:'PCB'}),raw('CANVAS',{originX:0,originY:0}),raw('LAYER',{layerType:'TOP',layerId:1}),raw('POLY',{layerId:11,path:[0,0,'L',...L.slice(1).flat().map(x=>x/.0254),0,0]}),raw('LINE',{layerId:1,startX:x/.0254,startY:35/.0254,endX:u/.0254,endY:5/.0254,width:10,netName:'GND'})].join('\n');
+assert.throws(()=>pcb.standalone(testLine(18,50)),/超出/);assert.equal(pcb.standalone(testLine(18,18)).lines.length,1);
+const wrong=fan.drawing.outline.map(([x,y])=>[x===53?52:x,y]);assert(!g.same(wrong,fan.drawing.outline));assert(compareOutline(fan.eda,wrap(shape(wrong))).at(-1).changed);
+if(process.argv[2]){const dir=process.argv[2];fs.mkdirSync(dir,{recursive:true});for(const [name,text] of Object.entries({circle,rounded,'lines-and-arc':wrap(exploded),L:two,'L-edge-collision':red,'fan-wrong-notch':wrap(shape(wrong))}))fs.writeFileSync(dir+'/'+name+'.dxf',text)}
+console.log('Contour tests passed: circle, arc, concave, reversed, extra points, same box, edge clearance, self-intersection, slots, trace outside notch, optional holes');

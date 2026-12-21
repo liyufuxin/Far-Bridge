@@ -7,7 +7,11 @@ function compare(data,dxf){
  if(data.ok!==true||b.unit!=='mil'||b.origin.offsetX!==0||b.origin.offsetY!==0)throw Error('需要零原点 mil 数据');
  const shape=b.outline[0];
  const paths=[[0,0,'L',0,40,60,40,60,0,0,0],[0,0,'L',60,0,60,40,0,40,0,0]];
- if(b.outline.length!==1||!paths.some(path=>shape.length===path.length&&path.every((v,i)=>i===2?shape[i]==='L':Number.isFinite(shape[i])&&Math.abs(mm(shape[i])-v)<=limit)))throw Error('需要 FB-01 标准板框');
+ const approvedFan=()=>{
+  const geom=typeof module==='undefined'?contour:require('./outline').contour;
+  return geom.same(geom.fromPCB(shape),[[3,0],[57,0],[60,3],[60,15],[57,18],[54,18],[53,19],[53,26],[54,27],[57,27],[60,30],[60,37],[57,40],[3,40],[0,37],[0,3]]);
+ };
+ if(b.outline.length!==1||(!(shape.length>11&&approvedFan())&&!paths.some(path=>shape.length===path.length&&path.every((v,i)=>i===2?shape[i]==='L':Number.isFinite(shape[i])&&Math.abs(mm(shape[i])-v)<=limit))))throw Error('需使用 FB-01 或 FB-02C 参考板框');
  if(!/^\s*\$INSUNITS\s+70\s+4\s*$/m.test(dxf))throw Error('需要毫米 DXF（INSUNITS=4）');
  const cad=readCircles(dxf);
  if(b.holes.length!==4||cad.size!==4)throw Error('需要四孔');

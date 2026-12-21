@@ -1,0 +1,7 @@
+# 1.9.8 工作台源码构建说明
+
+本目录包含与 Far-Bridge-1.9.8 旋转修正版一致的源码。
+
+使用 Node.js 22 或更新版本，在本目录运行 `node pack-studio.js` 生成 `Far-Bridge-1.9.8.html`。不需要 npm 安装。之后运行各 `test-*.js` 测试文件检查解析、装配计算、预览和打包逻辑。`node test-view.js fixtures` 会使用 fixtures 目录中的机械图测试样例。
+
+发布验证时先运行 `node pack-studio.js` 和 `node test-studio.js`，再在离线浏览器中复核三个案例、3D 旋转和 JSON 下载。当前用户已确认目标电脑上的 3D 旋转方向与拖拽手势一致。
