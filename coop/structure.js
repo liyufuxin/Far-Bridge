@@ -51,6 +51,7 @@ const FBStructure=(()=>{
   for(const box of p.proposal.ribs)solid(C.box(box),0,seat,[49,190,155],[25,153,129]);
   for(const [x,y,r] of s.pins){
    const R=s.fillet,root=seat-p.proposal.relief;
+   if(R===0){solid(circle(x,y,r),0,seat+pin,[255,189,96],post);continue}
    let a=circle(x,y,r+R),h=root;
    if(h>0)sides(a,0,h,post);
    for(let i=1;i<=12;i++){
@@ -115,7 +116,8 @@ const FBStructure=(()=>{
     if(z.seatHeight<p.proposal.relief||z.pinHeight<s.fillet-p.proposal.relief)throw Error('演示高度容不下柱根圆角，请调整支撑筋高或柱顶高度');
     if(!p.r.wall.ok&&p.r.wall.value<=.002)throw Error('内腔越过外壁，请先在平面图修正轮廓');
     scene=FBRaster.prepare(mesh(state,p,z,pose,walls));
-    el('caption').textContent=`${p.label} · 板厚 ${board.thickness} mm · ${s.pins.length} 根定位柱 · ${p.proposal.ribs.length} 段支撑筋。仅示意，不作整机碰撞判定。`;
+    const fixedPads=(state.opts.pads||[]).filter(pad=>p.proposal.ribs.some(box=>box.every((v,i)=>v===pad[i]))).length;
+    el('caption').textContent=`${p.label} · 板厚 ${board.thickness} mm · ${s.pins.length} 根${s.fillet===0?'直定位柱':'带圆角台肩的定位柱'} · ${fixedPads?`${fixedPads} 处支撑台 · `:''}${p.proposal.ribs.length-fixedPads} 段支撑筋。仅示意，未校核受力与整机碰撞。`;
     request();
    }catch(e){clearScene();el('caption').textContent=e.message}
   }

@@ -3,7 +3,7 @@ const fbCaseCAD=(()=>{
  const C=typeof module==='undefined'?contour:require('./outline').contour;
  const base=typeof module==='undefined'?fbDxfBase:require('./dxf-base');
  const need=(ok,msg)=>{if(!ok)throw Error(msg)},near=(a,b)=>Math.abs(a-b)<1e-6,round=x=>+x.toFixed(8),num=x=>{need(typeof x==='string'&&/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(x)&&Number.isFinite(+x)&&Math.abs(+x)<1e5,'DXF 存在无效数值或超范围尺寸');return +x};
- const fields=['EDGE_MIN','RIB_MIN','PCB_TOL','STOP_TOL','GAP_MIN','GAP_MAX','SPLIT'];
+ const fields=['EDGE_MIN','RIB_MIN','PCB_TOL','STOP_TOL','GAP_MIN','GAP_MAX','SPLIT','FIX_FEET'];
  function read(raw){
   need(typeof raw==='string'&&raw.length<6e6&&!raw.includes('\0'),'只读小于 6 MB 的 ASCII DXF');
   const a=raw.replace(/^\uFEFF/,'').trimEnd().split(/\r?\n/).map(x=>x.trim());
@@ -38,12 +38,15 @@ const fbCaseCAD=(()=>{
   const pins=list('PIN').map(q=>{need(q.type==='CIRCLE'&&q.n(40)>0,'FB_PIN 只接受正半径圆');return [...q.xy(),q.n(40)]});
   const ribs=list('RIB').map(q=>{need(q.type==='LWPOLYLINE','FB_RIB 需用闭合矩形多段线');let g=ring([q]),box=C.bounds(g.points);need(!g.curved&&g.points.length===4&&C.same(g.points,C.box(box),.000001),'支撑接触面须为与坐标轴平行的矩形');return box});need(ribs.length<=64,'最多读取 64 个接触面');
   const plane=k=>{const q=single(k,'LINE');if(!q)return null;need(near(q.n(20),q.n(21))&&!near(q.n(10),q.n(11)),`FB_${k} 应为水平剖面线`);return q.n(20)};
-  const seat=plane('SEAT'),limit=plane('STOP'),limit2=plane('STOP2'),root=single('ROOT','ARC');
-  if(root)need(root.n(40)>0&&near(root.n(50),180)&&near(root.n(51),270),'柱根剖面需要 180° 至 270° 的四分之一圆弧');
-  const fillet=root?.n(40)??null,relief=seat!==null&&root?round(seat-root.n(20)+fillet):null;
+  const seat=plane('SEAT'),limit=plane('STOP'),limit2=plane('STOP2'),straight=list('ROOT')[0]?.type==='LINE',root=single('ROOT',straight?'LINE':'ARC');
+  // A line crossing the seat is an explicit straight profile. Missing data stays unknown.
+  if(straight)need(seat!==null&&near(root.n(10),root.n(11))&&Math.min(root.n(20),root.n(21))<seat&&Math.max(root.n(20),root.n(21))>seat,'直柱 FB_ROOT 需用一条穿过 FB_SEAT 高度的竖直剖面线表示');
+  else if(root)need(root.n(40)>0&&near(root.n(50),180)&&near(root.n(51),270),'柱根剖面需要 180° 至 270° 的四分之一圆弧');
+  const fillet=straight?0:root?.n(40)??null,relief=straight?0:seat!==null&&root?round(seat-root.n(20)+fillet):null;
   need(relief===null||relief>=0,'柱根底部高于支撑面，超出下沉模型范围');
   const stop=seat!==null&&limit!==null?round(limit-seat):null,stop2=seat!==null&&limit2!==null?round(limit2-seat):null;
   const rules={};for(const rule of list('RULE')){need(rule.type==='TEXT','FB_RULE 只读取单行文字');const kv=(rule.val(1)||'').split('=').map(s=>s.trim());let [k,v]=kv;need(kv.length===2&&fields.includes(k)&&!(k in rules),'未知或重复要求 '+k);rules[k]=num(v);need(rules[k]>=0,'规则不得为负值')}
+  need(rules.FIX_FEET==null||rules.FIX_FEET===1,'FIX_FEET 仅接受 1，表示锁定四角支撑台');
   need(!(rules.GAP_MIN>rules.GAP_MAX),'间隙上下限颠倒');need([stop,stop2].every(v=>v===null||v>0),'限位净高必须为正');
   return {points,bounds,curved,radius,outer,exterior,datum,pins,ribs,seat,fillet,relief,stop,stop2,hasSecond:limit2!==null,rules,entities:Object.fromEntries(Object.entries(groups).map(([k,v])=>['FB_'+k,v.map(d=>d.id)]))};
  }
@@ -68,7 +71,8 @@ const fbCaseCAD=(()=>{
   note(l,b-6,'XY: PCB BOUNDING BOX LOWER LEFT TO DATUM. NO ROTATION.',1.32);
   note(l,b-9,'NOMINAL INTERFACES ONLY     /     NOT FOR FABRICATION',1.32);
   if(fillet!=null||stop!=null||p.seat!=null){note(sx,t+3.6,'02    SECTION   /   LOCAL Z DATUM');line('SEAT',sx,sy,sx+18,sy);note(sx+20,sy-.55,'SEAT    Z = 0',1.05);
-   if(fillet!=null&&relief!=null){const u=sx-fillet-.55;arc('ROOT',u+fillet,sy-relief+fillet,fillet,180,270);line('NOTE',u,sy-relief+fillet,u,sy+fillet+1.3);line('NOTE',u+fillet,sy-relief,sx,sy-relief);if(relief>0)line('NOTE',sx,sy-relief,sx,sy);note(sx,sy-4.2,'FB_ROOT    /    QUARTER ARC',1.1)}
+   if(fillet===0){need(relief===0,'直柱不允许下沉');line('ROOT',sx-.55,sy-1,sx-.55,sy+1.5);note(sx,sy-4.2,'FB_ROOT    /    STRAIGHT PIN    /    LOCAL PROFILE',1.1)}
+   else if(fillet!=null&&relief!=null){const u=sx-fillet-.55;arc('ROOT',u+fillet,sy-relief+fillet,fillet,180,270);line('NOTE',u,sy-relief+fillet,u,sy+fillet+1.3);line('NOTE',u+fillet,sy-relief,sx,sy-relief);if(relief>0)line('NOTE',sx,sy-relief,sx,sy);note(sx,sy-4.2,'FB_ROOT    /    QUARTER ARC',1.1)}
    if(stop!=null){line('STOP',sx,sy+stop,sx+8,sy+stop);note(sx,sy+stop+1,'STOP',1.05)}
    if(stop2!=null){line('STOP2',sx+10,sy+stop2,sx+18,sy+stop2);note(sx+10,sy+stop2+1,'STOP 2',1.05)}
   }

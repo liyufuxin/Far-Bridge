@@ -3,13 +3,14 @@
 let step=-1,returnTo=null,rejectedWall;
 const model=FBStructure.mount($('model'));
 const setImport=open=>{
+ if(open)hideDraft();
  $('importer').hidden=!open;$('load').setAttribute('aria-expanded',open);
  if(!open)for(const id of ['pcbPick','casePick','pair'])$(id).value='';
  if(!open)$('startImport').disabled=true;
 };
 $('load').onclick=()=>{setImport($('importer').hidden);if(!$('importer').hidden)$('importer').scrollIntoView({block:'nearest'})};
 $('closeImport').onclick=()=>setImport(false);
-$('template').onclick=()=>save('Case-A.dxf',DATA.examples[0].src);
+$('template').onclick=()=>save('ESP-straight.dxf',DATA.examples[0].src);
 $('both').onclick=()=>$('pair').click();
 $('pair').onchange=e=>{const files=[...e.target.files];e.target.value='';importFiles(files)};
 const pairFiles=()=>[...$('pcbPick').files,...$('casePick').files];
@@ -31,12 +32,12 @@ function startTour(){
  if(example?.id==='import'&&state){
   returnTo={example,state,extra,selected,view,z:model.assumptions(),coverage:$('coverage').textContent,task:$('task').value,raw:$('raw').value,meta:$('meta').textContent,source:$('source').textContent,sourceNote:$('sourceNote').textContent,verdict:$('verdict').textContent,trade:$('trade').textContent,hint:$('hint').textContent};
  }
- openBoard(example&&example.id!=='import'?example:DATA.examples[0],true);
+ openBoard(example&&example.id!=='import'&&!example.archive?example:DATA.examples[0],true);
 }
 function restore(){
  if(!returnTo)return edit();
  const back=returnTo;returnTo=null;reset();leaveGuide();
- ({example,state,extra,view}=back);model.reset(back.z);text('coverage',back.coverage);
+ ({example,state,extra,view}=back);draftTools();model.reset(back.z);text('coverage',back.coverage);
  for(const id of ['inset','net','minWall','ref'])$(id).value=state.opts[id];
  for(const id of ['meta','source','sourceNote','verdict','trade','hint'])text(id,back[id]);
  $('issues').innerHTML=state.issues.map(t=>`<div>${esc(t)}</div>`).join('');
@@ -52,8 +53,8 @@ function showChoices(){
  $('quick').innerHTML=options.map(p=>{
   const {xy,seat,limit,rib}=p.r;
   let ok=xy.ok,value=`${xy.value<0?'重叠':'净距'} ${fmt(Math.abs(xy.value),4)} mm`;
-  if(view==='section'&&sectionTab==='seat'){
-   ok=seat.ok;value=`下沉 ${fmt(p.proposal.relief)} mm`;
+  if(example.draft&&view==='solid'){ok=p.pass;value=p.pass?'五项通过':p.reasons.length+' 项需处理'}else if(view==='section'&&sectionTab==='seat'){
+   ok=seat.ok;value=state.s.fillet===0?(seat.items.length?`净距 ${fmt(Math.min(...seat.items.map(q=>q.radial??NaN)),4)} mm`:'未指定孔位'):`台肩下沉 ${fmt(p.proposal.relief)} mm`;
   }else if(view==='section'){
    ok=limit.ok;value=ok===null?'限位待核':ok?`${limit.groups.length} 组限位通过`:'限位超限';
   }else if(view==='rib'){
@@ -72,7 +73,10 @@ function refreshPanel(){
  $('guide').hidden=!active;$('controls').hidden=active;$('more').hidden=!active;
  if(!active){
   expand(true);$('suggest').hidden=false;
-  if(!points.length){
+  if(example.draft&&(!points.length||!state.s.pins.length||!ok.length)){
+   text('advice',!state.s.pins.length?'没有指定定位柱，当前只提供初稿参考。':!points.length?'请指定位号，生成支撑面后再检查。':issues[0]||baseline.reasons[0]||'请核对参数。');
+   text('suggest','编辑初稿参数');$('suggest').onclick=()=>$('editDraft').click();
+  }else if(!points.length){
    $('supportOptions').open=true;text('advice','没有找到按键支撑点。填写需支撑的顶面元件位号，至少要有两个顶层焊盘。');
    text('suggest','填写位号');$('suggest').onclick=()=>$('ref').focus();
   }else if(!ok.length){
@@ -103,7 +107,7 @@ function refreshPanel(){
    $('tip').textContent,'比较两种修法 →',true);
  }else if(step===1){
   const base=selected===baseline;
-  say('多留间隙，还是多留支撑面？',`点图下的方案切换。内圆角从 R${baseline.proposal.radius} 改到 R${fmt(area.proposal.radius,2)} 或 R${fmt(gap.proposal.radius,2)}。同时调整柱根、支撑筋和限位后，两种方案都通过了五项检查。`,
+  say('多留间隙，还是多留支撑面？',`点图下的方案切换。内圆角从 R${baseline.proposal.radius} 改到 R${fmt(area.proposal.radius,2)} 或 R${fmt(gap.proposal.radius,2)}。调整支撑筋和限位后，两种方案都通过了五项检查。`,
    base?'修改前':`净距 ${fmt(selected.r.xy.value,4)} mm`,`${selected.label} · 支撑面积 ${fmt(selected.area,2)} mm²`,
    `多留净距可多让出 ${fmt(gap.r.xy.value-area.r.xy.value,4)} mm，但会少留 ${fmt(area.area-gap.area,2)} mm² 支撑面。要是壳壁还得更厚呢？`,
    `把壁厚下限提高到 ${fmt(wall,2)} mm →`,base);
@@ -113,7 +117,7 @@ function refreshPanel(){
    $('tip').textContent,'去导出通过的方案 →',selected===baseline);
  }else{
   say('把图纸交回去检查',`先下载「${area.label}」，再点下方第二个按钮，选回下载的 DXF。这里会重新读图，核对尺寸和检查结果。`,
-   '五项通过',`内圆角 R${fmt(area.proposal.radius,2)} · 柱根下沉 ${fmt(area.proposal.relief)} mm`,
+   '五项通过',`内圆角 R${fmt(area.proposal.radius,2)} · 直柱定位，四角托板`,
    '本次导出只包含底壳参考层。自己做工程时，还要保存对比报告，留好壁厚要求与支撑位号。','① 下载候选 DXF');
   text('guideRead','② 选回刚下载的 DXF');
  }

@@ -44,6 +44,7 @@ const fbMate=(()=>{
    const radial=round(h.r-r-h.offset),R=s.fillet,base={x,y,r,hole:h.id,holeR:h.r,offset:round(h.offset),radial};
    if(radial<0)return {...base,ok:false,why:'柱直段与孔壁干涉'};
    if(R==null||s.relief==null)return {...base,ok:null,why:'缺 FB_ROOT 或 FB_SEAT'};
+   if(R===0)return {...base,required:0,lift:0,ok:radial>0?true:null,why:radial>0?'直柱与孔壁分开':'孔柱恰好相切，需核对公差'};
    const required=radial>=R?0:R-Math.sqrt(Math.max(0,2*radial*R-radial**2)),lift=round(Math.max(0,required-s.relief));
    return {...base,required:round(required),lift,ok:lift===0,why:lift?'孔口先碰柱根':'柱根已避开孔口'}
   });items.sort((a,b)=>(b.lift??(b.ok===false?Infinity:-1))-(a.lift??(a.ok===false?Infinity:-1)));
@@ -78,7 +79,7 @@ const fbMate=(()=>{
   const t=structuredClone(s),valid=x=>typeof x==='number'&&Number.isFinite(x)&&Math.abs(x)<10000;
   need(t.radius!=null&&t.datum,'仅支持有基准点的标准圆角矩形或矩形改图');
   if('radius' in p){need(valid(p.radius),'圆角须为数字');t.radius=p.radius}
-  if('relief' in p){need(t.fillet!=null&&t.relief!=null&&valid(p.relief)&&p.relief>=0&&p.relief<=t.fillet,'缺柱根剖面，或下沉超出 0 至圆角半径');t.relief=p.relief}
+  if('relief' in p){if(t.fillet===0)need(p.relief===0,'直柱不允许下沉');need(t.fillet!=null&&t.relief!=null&&valid(p.relief)&&p.relief>=0&&p.relief<=t.fillet,'缺柱根剖面，或下沉超出 0 至圆角半径');t.relief=p.relief}
   if('ribs' in p){need(t.ribs.length&&Array.isArray(p.ribs)&&p.ribs.length&&p.ribs.length<=64&&p.ribs.every(b=>Array.isArray(b)&&b.length===4&&b.every(valid)&&b[0]<b[1]&&b[2]<b[3]&&t.ribs.some(([l,r,d,u])=>b[0]>=l-1e-7&&b[1]<=r+1e-7&&b[2]>=d-1e-7&&b[3]<=u+1e-7)),'接触面须在原矩形范围内，依次给出左、右、下、上坐标');t.ribs=p.ribs}
   if('limit' in p){need(t.stop!=null&&Array.isArray(p.limit)&&[1,3].includes(p.limit.length)&&p.limit.every(x=>valid(x)&&x>0&&x<100),'限位写为 [净高] 或 [薄组净高,分界板厚,厚组净高]');t.stop=p.limit[0];t.stop2=p.limit[2]??null;delete t.rules.SPLIT;if(t.stop2!=null)t.rules.SPLIT=p.limit[1]}
   need((t.fillet==null)===(t.relief==null)&&(!s.hasSecond||s.stop2!=null)&&!(t.seat==null&&s.entities.FB_STOP),'剖面不完整，请先在原图补齐');

@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const {examples,run,ref,sha} = require('./fixtures.cjs');
+const {historical:examples,run,ref,sha} = require('./fixtures.cjs');
 const D = require('../case-dxf');
 const P = require('./engine');
 let presets=0, checked=0, historic=0;
@@ -118,3 +118,56 @@ const runFrame=sim.module.exports.renderer(tiny,{
 for(const moving of [true,true,true,true,false])runFrame(cut,moving,[1,0,0],[0,1,0],[0,0,1],1,0,0);
 assert.deepEqual(widths,[220,220,110,110,220]);
 console.log('OK: slow-device adaptation and final full-resolution frame');
+
+// Straight profiles are distinct from the archived shoulder case, including DXF re-import.
+const Draft=require('./draft'),Solver=require('./check'),Mate=require('../case-mate');
+const {examples:straight,cfg}=require('./fixtures.cjs');
+for (const e of straight){
+ const s=D.read(e.src),x=run(e);assert.equal(s.fillet,0);assert.equal(s.relief,0);assert.equal(e.pads.length,4);
+ assert.equal(x.previous.length,0);assert.equal(x.candidates.filter(p=>p.pass).length,2);
+ assert.equal(x.baseline.r.seat.ok,true);assert.equal(s.ribs.length,5);
+ const bare=D.write({...s,fillet:null,relief:null});assert.equal(D.read(bare).fillet,null);
+ assert.throws(()=>Solver.run(e.pcb,bare,x.opts,cfg.strategies),/FB_ROOT/);
+ const skew=e.src.replace(/(FB_ROOT\r\n100\r\nAcDbLine[\s\S]*? 11\r\n)[^\r]+/,'$1-1');
+ assert.notEqual(skew,e.src);assert.throws(()=>D.read(skew),/直柱/);
+ assert.throws(()=>x.proposal('{"relief":0.1}'),/直柱/);
+ assert.throws(()=>x.reread(D.write({...x.s,fillet:.5,relief:0})),/回读不符/);
+ for(const plan of x.candidates){
+  assert.equal(plan.proposal.relief,0);assert(x.reread(plan.dxf).pass);
+  const missing=x.proposal(JSON.stringify({...plan.proposal,ribs:plan.proposal.ribs.slice(0,-1)}));
+  assert(!missing.pass);assert.equal(missing.r.rib.ok,false);
+  const clean={inset:0,net:.18,minWall:1,ref:e.ref};
+  const reopened=Solver.run(e.pcb,plan.dxf,clean,cfg.strategies);
+  assert.deepEqual(reopened.opts.pads,e.pads);assert(!clean.pads);
+  assert.throws(()=>Solver.run(e.pcb,missing.dxf,clean,cfg.strategies),/四角支撑台/);
+  const unlocked=D.read(plan.dxf);delete unlocked.rules.FIX_FEET;
+  assert.throws(()=>x.reread(D.write(unlocked)),/回读不符/);
+  assert.throws(()=>D.read(plan.dxf.replace('FIX_FEET=1','FIX_FEET=2')),/FIX_FEET/);
+  const tris=mesh(x,plan,{floor:1,seatHeight:3,pinHeight:2,wallHeight:8},'case',true);
+  const sides=tris.filter(t=>t[4][0]===235);assert.equal(sides.length,80*s.pins.length);
+  for(const tr of sides)for(const [a,b,h] of tr.slice(0,3)){
+   assert([0,5].includes(h));assert(s.pins.some(([u,v,r])=>Math.abs(Math.hypot(a-u,b-v)-r)<1e-8));
+  }
+ }
+ const o={...Draft.defaults(e.pcb),ref:e.ref,bearings:true,pinIndices:[0,3]};
+ for(const bad of [{fit:4},{pinIndices:[0,0]},{ref:'absent'},{clearance:NaN},{stop:0},{high:.01},{radius:500}])assert.throws(()=>Draft.generate(e.pcb,{...o,...bad}));
+ function create(pcb,overrides){
+  const {src,draft}=Draft.generate(pcb,{...o,...overrides});
+  return Solver.run(pcb,src,{inset:0,net:o.net,minWall:0,ref:o.ref,draft:true,pads:draft.pads},cfg.strategies);
+ }
+ const normal=create(e.pcb,{bearings:false});assert.equal(normal.s.rules.FIX_FEET,undefined);
+ const tray=create(e.pcb);assert.equal(tray.s.pins.length,2);assert.equal(tray.s.fillet,0);
+ assert(tray.baseline.r.seat.items.every(q=>q.radial===o.fit));assert(!tray.baseline.pass);
+ for(const p of tray.candidates){assert(p.pass);assert.deepEqual(tray.reread(p.dxf).r,p.r)}
+ assert(tray.candidates.length>0);assert(!create(e.pcb,{pinIndices:[]}).candidates.length);
+ for(const pcb of [{...e.pcb,thickness:null},{...e.pcb,vias:[]},{...e.pcb,lines:[]}])assert(!create(pcb).candidates.some(p=>p.pass));
+ assert.equal(create(e.pcb,{radius:0}).s.radius,0);
+ const [left,right,bottom,top]=tray.opts.pads[0];const extraVia={x:(left+right)/2-o.clearance,y:(bottom+top)/2-o.clearance,w:.6,d:.3,net:'Test'};
+ const blocked=create({...e.pcb,vias:[...e.pcb.vias,extraVia]});assert(!blocked.candidates.some(p=>p.pass));
+}
+for(const [offset,radial,pass] of [[0,.1002,true],[.15,-.0498,false],[.05,.0502,true],[.1002,0,null]]){
+ const e=straight[0],s=D.read(e.src);s.pins[0][0]+=offset;
+ const row=Mate.solve(e.pcb,D.read(D.write(s))).results.seat.items[0];
+ assert.equal(row.radial,radial);assert.equal(row.ok,pass);assert.deepEqual(section.fit(row,offset),{radial,ok:pass});
+}
+console.log('OK: cylindrical mesh, explicit DXF profiles, retained pads, draft round trips, copper collision, absent data and P1 offset trial');

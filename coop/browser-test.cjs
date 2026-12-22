@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{pathToFileURL}=require('node:url');
-const {examples,run,sha,cfg}=require('./fixtures.cjs'),D=require('../case-dxf');
+const {examples,historical,run,sha,cfg}=require('./fixtures.cjs'),D=require('../case-dxf');
 const {chromium}=require(process.env.FB_PLAYWRIGHT||'playwright');
 const dest=path.resolve(process.argv[2]||'dist'),file=n=>path.join(dest,n),url=pathToFileURL(file(`Far-Bridge-${cfg.version}.html`)).href;
 async function test(channel){
@@ -39,8 +39,8 @@ async function test(channel){
   await p.click('#more');await p.click('#defaultZ');await p.click('#heights summary');assert(initial===await frame());
   for(const width of [320,390,768,900]){await p.setViewportSize({width,height:850});await noOverflow();if(width===390)await screenshot('phone')}
   await p.setViewportSize({width:1340,height:970});
-  await p.click('[data-view=section]');assert.match(await p.innerText('#seatWhy'),/0.00026648/);await screenshot('seat');
-  await p.click('[data-choice=base]');assert.match(await p.innerText('#seatResult'),/0.1997/);assert.match(await p.innerText('#quick'),/下沉/);await screenshot('interference');
+  await p.click('[data-view=section]');assert.match(await p.innerText('#seatDims'),/0.1002/);await screenshot('seat');
+  await p.click('[data-choice=base]');await p.click('[data-offset=\"0.15\"]');assert.match(await p.innerText('#seatResult'),/干涉/);assert.match(await p.innerText('#seatChart'),/0.0498/);assert.match(await p.innerText('#quick'),/净距 0.1002/);await screenshot('interference');await p.click('[data-offset=\"0.05\"]');assert.match(await p.innerText('#seatChart'),/0.0502/);await p.click('#restoreFit');assert.match(await p.innerText('#seatChart'),/0.1002/);
   await p.click('[data-section=limit]');await p.click('#thin');assert.match(await p.innerText('#gapBars'),/0.300 – 0.400/);assert.match(await p.innerText('#limitHint'),/超限 0.100/);
   await p.click('[data-choice=area]');assert.match(await p.innerText('#gapBars'),/0.200 – 0.300/);
   await p.click('#atSplit');assert.equal(await p.locator('.gapSample').count(),2);await screenshot('limits');
@@ -65,12 +65,12 @@ async function test(channel){
   assert.match(await p.innerText('#lead'),/1.7260/);assert.match(await p.innerText('#measure'),/1.8047/);assert(await frame()!==initial);
   await p.click('[data-view=section]');assert.equal(await p.locator('#seatPin option').count(),2);
   await p.selectOption('#seatPin',{index:1});const pin=await p.inputValue('#seatPin');await p.click('[data-choice=base]');
-  assert.equal(pin,await p.inputValue('#seatPin'));assert.match(await p.innerText('#seatResult'),/0.2031/);
+  assert.equal(pin,await p.inputValue('#seatPin'));assert.match(await p.innerText('#seatDims'),/0.1500/);
   await p.click('[data-choice=area]');await p.click('[data-section=limit]');await p.click('#atSplit');assert.equal(await p.locator('.gapSample').count(),2);
   await p.click('#next');await tourReady(4);await readTour(await dl('next'),'复核完成');
   await p.click('#skip');await wait();await p.click('#tour');await tourReady(1);await p.click('#edit');await wait();
   await p.click('#load');assert.equal((await dl('template')).toString(),examples[0].src);
-  await p.setInputFiles('#pcbPick',file('Fan.epcb2'));assert(await p.isDisabled('#startImport'));await p.setInputFiles('#casePick',file('Fan-case.dxf'));
+  await p.setInputFiles('#pcbPick',file('Fan.epcb2'));assert(await p.isDisabled('#startImport'));await p.setInputFiles('#casePick',file('Fan-straight.dxf'));
   await click('#startImport');assert.equal(await p.inputValue('#ref'),'RV1');await p.fill('#ref','');await wait();assert.match(await p.innerText('#advice'),/位号/);assert(await p.isDisabled('#download'));
   await p.fill('#ref','RV1');await wait();await p.fill('#minWall','1.22');await wait();await p.click('#tour');await tourReady(1);await click('#skip');
   assert.equal(await p.inputValue('#minWall'),'1.22');assert.equal(await p.inputValue('#ref'),'RV1');assert.match(await p.innerText('#meta'),/Fan.epcb2/);
@@ -78,7 +78,7 @@ async function test(channel){
   for(const [i,e] of examples.entries()){
    await click(`[data-board="${i}"]`);const target=run(e);
    assert.equal(await p.locator('#compare tbody tr').count(),3);
-   assert.equal(await p.locator('#history').isVisible(),i===0);
+   assert.equal(await p.locator('#history').isVisible(),false);
    for(const v of ['corner','rib','plan']){await p.click(`[data-view="${v}"]`);assert(!/NaN|Infinity/.test(await p.locator('#diagram').innerHTML()))}
    const input=await dl('orig');assert.equal(input.toString(),target.input);
    for(const q of target.candidates){
@@ -93,7 +93,7 @@ async function test(channel){
    await click('[data-mode="2"]');assert.equal(await p.locator('#compare tbody tr').count(),2);assert.match(await p.innerText('#issues'),/最薄/);
    await upload(Buffer.from(target.candidates[1].dxf));assert(await p.isDisabled('#download'));assert.match(await p.innerText('#why'),/薄壁/);
    await click('[data-mode="3"]');assert(await p.isDisabled('#download'));assert.match(await p.innerText('#issues'),/直边/);
-   await click('[data-mode="0"]');if(!i)assert.match(await p.innerText('#historicalTitle'),/7 \/ 7/);
+   await click('[data-mode="0"]');assert(!await p.isVisible('#history'));
    await click('[data-mode="1"]');await p.click('#ai summary');
    await p.fill('#raw',JSON.stringify(target.candidates[0].proposal));await p.click('#apply');assert.equal(await p.isDisabled('#download'),false);
    await p.fill('#raw',JSON.stringify({...target.candidates[0].proposal,limit:[1.75,1.6,2.2]}));await p.click('#apply');assert(await p.isDisabled('#download'));assert.match(await p.innerText('#answer'),/限位/);
@@ -101,12 +101,46 @@ async function test(channel){
    await load([e.boardFile,e.shellFile]);await p.click('[data-view=section]');assert(await p.isVisible('#seatSection'));assert(!/NaN|Infinity/.test(await p.innerText('#profile')));await p.click('[data-view=plan]');assert.equal(await p.inputValue('#ref'),e.ref);assert(!await p.locator('#history').isVisible());assert.equal(await p.inputValue('#raw'),'');
    await p.fill('#inset','0.20');await p.fill('#net','0.18');await p.fill('#minWall','1.00');await wait();
    const raw=await dl('download');assert.equal(raw.toString(),target.candidates[0].dxf);await upload(raw);assert.match(await p.innerText('#message'),/与选中方案的尺寸和复核结果一致/);
+   await load([e.boardFile,`复核样例/${e.id}-area.dxf`]);assert.deepEqual(JSON.parse(await dl('report')).conditions.pads,e.pads);
    console.log(channel,e.id,'download vs report, roundtrip, wall, space, AI and independent input OK');
   }
+  for(const [i,e] of historical.entries()){
+   await p.click('#load');await p.click('#importer details summary');await click(`[data-archive="${i}"]`);
+   assert.match(await p.innerText('#seatTab'),/台肩/);assert(!await p.isVisible('#fitTrial'));
+   if(!i){assert.match(await p.innerText('#historicalTitle'),/7 \/ 7/);assert.match(await p.innerText('#seatWhy'),/0.00026648/)}
+   await p.click('[data-choice="base"]');assert.match(await p.innerText('#seatResult'),i?/0.2031/:/0.1997/);
+   await p.click('#load');await p.click('#importer details summary');await p.click('#closeImport');
+  }
+  for(const [i,e] of examples.entries()){
+   await p.click('#newDraft');await p.click(`[data-seed="${i}"]`);await p.waitForSelector('#draftParams:visible');
+   assert.equal(await p.locator('#draftHoles input:checked').count(),1);
+   assert.equal(await p.inputValue('#draftRef'),e.ref);assert.match(await p.innerText('#pinAdvice'),/不能单独防转/);
+   assert(await p.isChecked('#draftFeet'));assert(!await p.isVisible('#workbench'));await p.click('#moreDraft summary');await screenshot('draft'+i);
+   for(const width of [320,390,768,900]){await p.setViewportSize({width,height:860});await noOverflow()}
+   await p.setViewportSize({width:1340,height:970});await p.fill('#draft-fit','2');await p.click('#makeDraft');assert.match(await p.innerText('#draftError'),/孔半径/);
+   await p.fill('#draft-fit','0.1');await p.check('#draftHoles label:last-child input');await click('#makeDraft');
+   assert(await p.isVisible('#model'));assert(await p.isDisabled('#download'));assert.match(await p.innerText('#selection'),/底壳初稿/);
+   await frame();await screenshot('draft-solid'+i);const src=await dl('orig'),base=D.read(src.toString());assert.equal(base.fillet,0);assert.equal(base.pins.length,2);
+   assert.equal(base.ribs.length,i?5:7);assert(await p.isHidden('#draftPane'));assert.equal(base.bounds[1],i?61:81.01);
+   await p.click('#suggest');assert(!await p.isDisabled('#download'));const candidate=await dl('download');
+   const report=JSON.parse(await dl('report'));assert.equal(report.draft.parameters.fit,.1);assert.equal(report.draft.pads.length,4);assert.equal(report.pinProfile,'straight');assert.equal(report.draft.selectedHoles.length,2);
+   assert.equal(report.source.caseSHA256,sha(src));assert.equal(report.draft.outerSize[0],i?65:85.01);
+   await upload(candidate);assert.match(await p.innerText('#message'),/与选中方案的尺寸和复核结果一致/);
+   await p.click('#tour');await tourReady(1);await click('#skip');assert(await p.isVisible('#editDraft'));
+   await p.click('#editDraft');assert.equal(await p.locator('#draftHoles input:checked').count(),2);
+   await p.fill('#draft-clearance','0.8');await click('#makeDraft');assert.equal(D.read((await dl('orig')).toString()).bounds[1],i?61.6:81.61);
+   await p.click('#load');await p.click('#switchDraft');await p.setInputFiles('#draftFile',file(e.boardFile));await p.waitForSelector('#draftParams:visible');await click('#makeDraft');
+   assert.match(await p.innerText('#coverage'),/不能单独防转/);assert.equal((await dl('report')).length>1000,true);await p.click('#editDraft');await p.uncheck('#draftHoles input:checked');
+   if(i)await p.fill('#draftRef','');await click('#makeDraft');assert(await p.isDisabled('#download'));assert.match(await p.innerText('#why'),/未指定定位孔/);
+   await p.click('[data-view=section]');assert(!await p.isVisible('#fitTrial'));await p.click('[data-view=rib]');assert(!/NaN|Infinity/.test(await p.locator('#diagram').innerHTML()));
+   await p.click('#newDraft');await p.setInputFiles('#draftFile',{name:'bad.epcb2',mimeType:'application/octet-stream',buffer:Buffer.from('broken')});
+   await p.waitForFunction(()=>document.getElementById('draftError').textContent.length>0);assert(!await p.isVisible('#makeDraft'));await p.click('#closeDraft');
+  }
+  console.log(channel,'archive, straight pin offsets, both single-board drafts, editing, downloads, incomplete inputs and return from tour OK');
   const missing= D.read(examples[0].src);missing.datum=null;
   await p.setInputFiles('#pair',[{name:'demo.epru',mimeType:'application/octet-stream',buffer:fs.readFileSync(file('demo.epru'))},{name:'no-base.dxf',mimeType:'application/dxf',buffer:Buffer.from(D.write(missing))}]);
   await p.waitForSelector('#alert:visible');assert.match(await p.innerText('#alert'),/FB_DATUM/);assert(!await p.isVisible('#results'));
-  await p.setInputFiles('#pair',[file('Case-A.dxf')]);await p.waitForSelector('#alert:visible');assert(!await p.isVisible('#results'));assert(await p.isDisabled('#download'));
+  await p.setInputFiles('#pair',[file('ESP-straight.dxf')]);await p.waitForSelector('#alert:visible');assert(!await p.isVisible('#results'));assert(await p.isDisabled('#download'));
   await click('[data-board="0"]');assert.equal(await p.inputValue('#ref'),'');await p.setViewportSize({width:390,height:865});assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if(process.env.FB_SCREEN){await p.screenshot({path:path.join(process.env.FB_SCREEN,channel+'-mobile.png'),fullPage:true});await p.setViewportSize({width:1340,height:1000});await p.screenshot({path:path.join(process.env.FB_SCREEN,channel+'-wide.png'),fullPage:true})}
   assert.deepEqual(errors,[]);console.log(channel,z.version(),n,'candidate downloads OK. No page errors');
