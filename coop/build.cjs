@@ -1,9 +1,9 @@
 'use strict';
 const {read,sha,examples,historical,cfg}=require('./fixtures.cjs'),fs=require('node:fs'),path=require('node:path');
-const lib=['outline','pour-geometry','copper','formats','pro-project','bundle','dxf-base','case-dxf','case-mate','case-task'].map(name=>read('../'+name+'.js')).concat(read('engine.js'),read('ports.js'),read('check.js'),read('draft.js'),read('raster.js'),read('structure.js'),read('section.js')).join('\n');
+const lib=['outline','pour-geometry','copper','formats','pro-project','bundle','dxf-base','case-dxf','case-mate','case-task'].map(name=>read('../'+name+'.js')).concat(read('engine.js'),read('ports.js'),read('check.js'),read('board-review.js'),read('draft.js'),read('raster.js'),read('structure.js'),read('section.js')).join('\n');
 const twin=require('./port-fixtures.cjs').twins();
 const data={cfg,twin:{cards:twin.cards,src:twin.src},archive:historical.map(({src,shellFile,history})=>({src,shellFile,history:history.map(({id,vendor,raw})=>({id,vendor,raw}))})),examples:examples.map(e=>({...e,pcb:Object.fromEntries(['outline','mounting','lines','vias','mountingRefs','thickness','omitted','format','cutouts','pads','skipped','layers','pours','filled'].map(k=>[k,e.pcb[k]])),history:e.history.map(({id,vendor,raw})=>({id,vendor,raw}))}))};
-const replace={STYLE:read('style.css'),LIBS:lib,APP:[read('app.js'),read('draft-ui.js'),read('ports-ui.js'),read('guide.js')].join('\n'),BRAND:read('brand.svg').trim(),DATA:JSON.stringify(data).replaceAll('<','\\u003c')};
+const replace={STYLE:read('style.css'),LIBS:lib,APP:[read('app.js'),read('draft-ui.js'),read('ports-ui.js'),read('review-ui.js'),read('guide.js')].join('\n'),BRAND:read('brand.svg').trim(),DATA:JSON.stringify(data).replaceAll('<','\\u003c')};
 const html=read('index.html').replace(/__(STYLE|LIBS|APP|BRAND|DATA)__/g,(_,k)=>replace[k]).replaceAll('\r\n','\n');
 const out=path.resolve(process.argv[2]||path.join(__dirname,'dist'));
 fs.mkdirSync(out,{recursive:true});const name='Far-Bridge-'+cfg.version+'.html';fs.writeFileSync(path.join(out,name),html);
@@ -69,7 +69,18 @@ const steps=twin.steps.map((s,i)=>{
 for(const {boardFile,data} of twin.cards)write('双接口改版/'+boardFile,data);
 write('双接口改版/双接口-A.dxf',twin.src);
 write('双接口改版/双接口-C-对齐后.dxf',twin.steps[4].input);
-write('双接口改版/逐步复核.json',{version:cfg.version,unit:'mm',notice:'模拟夹具，非电气设计。禁止投产。',boards:twin.cards.map(({data,...q})=>q),conditions:twin.opts,steps});
+const R=require('./board-review'),board=i=>({...twin.cards[i],pcb:require('../formats').read(twin.cards[i].boardFile,twin.cards[i].data)});
+const bState=twin.steps[2],task=R.begin(board(1),bState,bState.baseline,'J1','J3');
+const dxfRecord=(st,i)=>{
+ const reviewed=R.assess(task,R.compare(task,board(i).pcb),st,st.baseline);
+ assert.deepEqual(st.reread(st.input).r,st.baseline.r);
+ assert.equal(reviewed.accepted,i===2);assert(reviewed.mechanicalPass);assert.equal(reviewed.board.pitch,10.7);
+ return {file:board(i).boardFile,reviewed};
+};
+const verified=[dxfRecord(twin.steps[4],2),dxfRecord(twin.counter[1],3)];
+write('双接口改版/逐步复核.json',{version:cfg.version,unit:'mm',notice:'模拟夹具，非电气设计。禁止投产。',boards:twin.cards.map(({data,...q})=>q),conditions:twin.opts,steps,verified});
+const taskData=R.fileData(task,cfg.version);
+write('双接口改版/改版任务-J1.json',{data:taskData,checksum:sha(JSON.stringify(taskData))});
 write('先读我.txt',`Far Bridge ${cfg.version}  |  板壳协同 · 离线体验
 
 解压后双击 ${name}，用 Edge 或 Chrome 打开。只体验演示也可以单独复制这份 HTML，无需联网、安装或注册。
@@ -81,7 +92,12 @@ write('先读我.txt',`Far Bridge ${cfg.version}  |  板壳协同 · 离线体�
 
 试试「双接口改版」
 点击页面顶部「双接口改版」，按蓝色提示换到 B 版，点「只对齐 J1」。J1 和 J3 都已对正，但隔墙名义值 0.700 mm，两孔各向对方偏移 0.100 mm 后，最坏只有 0.500 mm，比要求少 0.100 mm。展开「给画板 AI 的改版要求」可查看建议轴距和改图约束，复制前请自行核对。此操作仅复制文字。换到 C 版，再次对齐 J1，最坏隔墙恢复到 0.700 mm。点 J3 可以核对它的窗口始终未动。每一步都能保存报告，点「返回换板前」逐次回退。
-也可在「检查我的工程」选择双接口改版目录下 A 版 PCB 与双接口-A.dxf，最小壁厚填 1，支撑目标 RV1。按「换新版 PCB 复查」依次选 B、C，分别对齐 J1。A 版用 FB-02C 的 J1 顶层焊盘沿 +X 复制 12.5 mm、清空网络并标作 J3。B / C 仅将 J1 焊盘相对 A 版平移 2 / 1.8 mm。走线未更新。三板均为机械测试副本，禁止生产。插头尺寸、公差与 0.600 mm 留边均为演示假设。
+也可在「检查我的工程」选择双接口改版目录下 A 版 PCB 与双接口-A.dxf，最小壁厚填 1，支撑目标 RV1。按「换新版 PCB 复查」依次选 B、C，分别对齐 J1。A 版用 FB-02C 的 J1 顶层焊盘沿 +X 复制 12.5 mm、清空网络并标作 J3。B / C 仅将 J1 焊盘相对 A 版平移 2 / 1.8 mm。D 版以 B 版为基准，只把 J3 焊盘向右移 0.2 mm。走线未更新。四板均为机械测试副本，禁止生产。插头尺寸、公差与 0.600 mm 留边均为演示假设。
+
+改对了吗？
+在 B 版对齐 J1 后，要求移动 J1、保持 J3 原位。点「试试移错接口」，再点「对齐 J3 看结果」。D 版与 C 版轴距均为 10.700 mm，两个局部装配都通过，D 版却动了应保留的 J3。点「返回 B 版对照」，再换到 C 版，点「只对齐 J1」查看差别。可展开「核对板框、孔位和各接口焊盘」查看证据。演示的两个分支默认按移动 J1 核对。
+自己的工程里遇到同侧、对齐但隔墙不足的矩形窗口，先选要移动的接口，再展开「给画板 AI 的改版要求」并点「锁定这份要求」。点「选择新版 PCB」，复核后按需对齐开孔。也可以先点「保存改版任务」，关闭页面。以后选「检查我的工程」，同时选原 PCB 和任务 JSON，恢复后再换新版。复现时可使用双接口改版目录里的 B 版板图与改版任务-J1.json。任务含原底壳图纸和条件，不含原 PCB。请妥善保管。校验和只能提示文件变化，不能证明来源。用户尺寸需在原板和新版上分别核对。更换工程、关闭页面或结束对照不会自动保存。
+锁定后会按原板核对已读板框、槽孔、安装孔、板厚、已登记接口基准、焊盘相对位置和网络标记。未知项需要进一步核对。仅在局部装配与原改版要求均满足时开放复核图导出。结束对照可返回普通装配检查。不能据此确认整个封装已随板移动、网络连通或电气规则通过，请在 EDA 复查。
 
 接口对位
 在示例板旁点「试试接口开孔」和「生成开孔并复核」。先点「试一下错开 2 mm」，再点「重新对齐开孔」。蓝色代表插头名义包络，橙色表示相交部分。最坏净距还计入偏差。使用「添加接口」可检查最多 16 个顶面基准对应的开孔。切换位号即可编辑本孔、查看隔墙、定位或移除。用户尺寸导入或换板后请逐项核对。演示假设不来自厂商或实测。自有工程请核对图纸或实测数据、朝向、轴心和基准。点「只复核原窗口」保持尺寸与位置，点「重算窗口并复核」按输入值重新开孔。FB_PORT、FB_PORT_02 等侧视图层的闭合矩形和参数文字均须保留。不同侧壁分别检查，不推断跨角干涉。
@@ -101,4 +117,4 @@ write('先读我.txt',`Far Bridge ${cfg.version}  |  板壳协同 · 离线体�
 两套底壳均为演示设计。ESP32 略过 18 项未支持图元，RV1 取三个顶层焊盘中心外接框的中点作为假定支撑位置。台肩特例需从「检查我的工程」单独打开。旧图有台肩圆角，七家历史答复来自 2.0.0，未新增厂商实测。
 `.replace(/\r?\n/g,'\r\n'));
 fs.writeFileSync(path.join(out,'SHA256.txt'),manifest.sort().map(n=>sha(fs.readFileSync(path.join(out,n)))+'  '+n+'\n').join(''));
-console.log(`${manifest.length} verified files, ${trials.length} presets, ${trials.reduce((n,t)=>n+t.reread,0)} standard DXF round trips, 2 single-window and 5 twin-window round trips`);
+console.log(`${manifest.length} verified files, ${trials.length} presets, ${trials.reduce((n,t)=>n+t.reread,0)} standard DXF round trips, 2 single-window and 5 twin-window round trips plus C/D task verification`);

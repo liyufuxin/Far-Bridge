@@ -16,7 +16,7 @@ def verify(root):
         if hashlib.sha256((root / name).read_bytes()).hexdigest() != digest:
             raise ValueError('File mismatch: ' + name)
         entries.add(name)
-    if len(entries) != 28:
+    if len(entries) != 30:
         raise ValueError('Wrong number of files')
     return sorted(entries)
 

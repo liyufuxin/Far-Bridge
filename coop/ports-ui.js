@@ -161,11 +161,11 @@ function revisionDiff(plan){
  const verdict=results=>Object.values(results).some(x=>x.ok===false)?'未通过':Object.values(results).some(x=>x.ok!==true)?'待核':'通过';
  const original=verdict(c.initialResults),current=verdict(plan.r);
  const description=[geometry.join('、')||'图纸几何未改',unchanged.length?unchanged.join('、')+' 孔位尺寸保留':'',parameters.length?parameters.join('、')+' 条件有变':''].filter(Boolean).join('，');
- return {geometry,unchanged,parameters,original,current,summary:`换板时原壳${original}　→　当前方案${current}。${description}。`};
+ return {geometry,unchanged,parameters,original,current,summary:`换板时原壳${original}　→　当前方案${current}${example.review&&current==='通过'?'局部装配检查':''}。${description}。`};
 }
 function renderPort(){
  const a=activePort(),v=a&&portResult(a.ref);
- $('changePCB').disabled=$('portOpen').disabled=false;
+ $('changePCB').disabled=!!(example.review&&!example.judged&&state.opts.reviewWindow);$('portOpen').disabled=false;
  const diff=example.change?revisionDiff(selected):null;
  $('changeBar').hidden=!diff;text('changeNote',(example.change?.summary||'')+(diff?.summary||''));
  $('caseDiff').hidden=!diff;text('caseDiff',diff?.summary||'');
@@ -206,21 +206,25 @@ function renderPort(){
 $('changePCB').onclick=()=>{
  if(!state)return;
  text('revisionHint',`固定当前「${selected.label}」图纸，替换 ${example.boardFile}。保存报告可留存旧结果。`);
+ const t=example.review?.target;$('revisionGoal').hidden=!t;
+ if(t)text('revisionGoal',`仍按 ${example.review.name} 核对。移动 ${t.move}，保留 ${t.hold}，轴距至少 ${t.goal} mm。`);
  text('revisionError','');$('revisionDialog').showModal();
 };
 $('cancelChange').onclick=()=>$('revisionDialog').close();
 $('revisionFile').onclick=()=>$('newPCB').click();$('revisionDir').onclick=()=>$('newDir').click();
 async function revise(input,twin){
- if(!input.files.length||!state)return;
+ if(!input.files.length||!state||$('changePCB').disabled)return;
  const stamp=revision,dialog=$('revisionDialog');
  $('revisionDir').disabled=$('revisionFile').disabled=true;
  try{
   const f=input.id==='newDir'?projectFolder(input):input.files[0];input.value='';text('revisionError','正在本机读入新板…');
   const e=await readPCB(f);if(stamp!==revision||!dialog.open)return;
   const src=selected.dxf,partial=!!state.opts.draft;
-  const same=e.hash===example.hash&&(e.document?.number??1)===(example.document?.number??1);
+  const same=FBReview.matches(FBReview.identity(example),e);
   const reviewWindow=pendingWindows(state.s,same?state.opts.reviewWindow:true);
   const opts={...(reviewWindow?{reviewWindow}:{}),inset:0,net:state.opts.net,minWall:state.opts.minWall,ref:state.opts.ref,...(partial?{draft:true}:{})};
+  const review=example.review||(twin>=2?FBReview.begin(example,state,selected,'J1','J3'):null);
+  const judged=review?FBReview.compare(review,e.pcb):null;
   const next=FBSolve.run(e.pcb,src,opts,DATA.cfg.strategies);
   const describe=board=>`${fmt(board.width,2)} × ${fmt(board.height,2)} × ${fmt(board.thickness,2)} mm`;
   const prev=selected.r.port,now=next.baseline.r.port;
@@ -235,7 +239,7 @@ async function revise(input,twin){
    change.summary+='换板时 '+moves.join('，')+'。请核对型号及朝向。';
   }
   const oldBoard=snapshot();
-  dialog.close();openBoard({...e,twin,activeRef:state.activeRef,id:'import',label:'换板复查',shellFile:`原方案 · ${selected.label}.dxf`,src,history:[],ref:opts.ref,change,partial,oldBoard,reviewWindow});
+  dialog.close();openBoard({...e,twin,review,judged,activeRef:state.activeRef,id:'import',label:'换板复查',shellFile:`原方案 · ${selected.label}.dxf`,src,history:[],ref:opts.ref,change,partial,oldBoard,reviewWindow});
   $('minWall').value=opts.minWall;view=now?'solid':'plan';compute('revision');
  }catch(e){text('revisionError','未换板，原工程已保留。'+e.message)}finally{$('revisionDir').disabled=$('revisionFile').disabled=false}
 }
@@ -269,21 +273,25 @@ function renderWeb(a){
   text('webTitle',`${a.ref} 与 ${b.ref}　·　最坏隔墙 ${fmt(pair.worst)} mm　${pair.ok?'满足要求':`还差 ${fmt(pair.shortfall)} mm`}`);
   $('webTitle').className=pair.ok?'pass':'fail';
   text('webDetail',`两孔位置偏差分别为 ±${a.tol} 和 ±${b.tol} mm。沿边与竖向分别扣除 ${fmt(pair.tol)} mm 后取最短距离，要求 ≥ ${fmt(pair.goal)} mm。`);
-  const x=portResult(a.ref),y=portResult(b.ref);
+  const lock=example.review;
   let advice='';
   $('pcbBrief').hidden=true;$('pcbBrief').open=false;$('pcbTask').value='';text('copyStatus','');
   if(!pair.ok){
-   if(pair.dz===0&&x.anchor&&y.anchor&&!x.du&&!y.du&&!x.dz&&!y.dz&&!x.pending&&!y.pending&&x.land>a.tol&&y.land>b.tol){
-    const min=(a.box[1]-a.box[0]+b.box[1]-b.box[0])/2+pair.tol+pair.goal;
-    const pitch=Math.abs(x.anchor.u-y.anchor.u),goal=Math.ceil(fbCaseCAD.round(min*1000))/1000;
+   const requested=FBReview.request(portsNow(),selected.r.port,a.ref,b.ref);
+   if(lock&&(example.judged||lock.target.move!==a.ref||lock.target.hold!==b.ref||selected.dxf!==lock.record.caseDXF)){
+    advice=`已锁定移动 ${lock.target.move}、保留 ${lock.target.hold}。请按上方原要求复查。`;
+   }else if(requested){
+    const {pitch,goal}=requested;
+    $('reviewStart').hidden=!!example.review;
+    $('reviewStart').onclick=()=>holdReview(a.ref,b.ref);
     const assumptions=[a,b].some(q=>q.mode==='trial')?'本次为演示假设，不能用于生产。':'下列数据由使用者提供，未做实物验证。';
-    const axis=portSide(a),dir=x.anchor.u<y.anchor.u?'−':'+';
+    const axis=requested.axis,dir=requested.sign<0?'−':'+';
     const detail=[a,b].map(q=>`${q.ref} 开孔宽 ${fbCaseCAD.round(q.box[1]-q.box[0])} mm，位置偏差 ±${q.tol} mm，沿边修正 ${q.shift} mm，基准为${q.source==='origin'?'元件原点':'顶层焊盘中心外接框中点'}`).join('。');
     $('pcbBrief').hidden=false;
     $('pcbTask').value=[`请先在 PCB 副本评估 ${a.ref} 与 ${b.ref} 的间距，保留原工程。${assumptions}`,
      `两接口朝${FBPorts.sides[a.side]}，沿 +${axis} 量轴距。${detail}。`,
-     `两孔已对齐接口，最坏隔墙 ${pair.worst} mm，要求至少 ${pair.goal} mm。保持孔宽与高度位置，轴距从 ${fbCaseCAD.round(pitch)} mm 增至至少 ${goal} mm。`,
-     `先评估保持 ${b.ref} 原位、将 ${a.ref} 整个封装沿 ${dir}${axis} 移动至少 ${fbCaseCAD.round(goal-pitch)} mm 的可行性。保持板框、安装孔、其他接口与网络关系不变，不得只挪焊盘。`,
+     `两孔已对齐接口，最坏隔墙 ${pair.worst} mm，要求至少 ${pair.goal} mm。保持原开孔尺寸、公差和高度，只沿指定方向调整目标孔。轴距从 ${fbCaseCAD.round(pitch)} mm 增至至少 ${goal} mm。`,
+     `先评估保持 ${b.ref} 原位、将 ${a.ref} 整个封装沿 ${dir}${axis} 移动至少 ${fbCaseCAD.round(goal-pitch)} mm 的可行性。保持板框、槽孔、安装孔、板厚、其他接口与网络关系不变，不得只挪焊盘。`,
      '核对封装朝向、周围器件、布线与铜皮，无法确认时列出缺失信息。先给出方案等我确认。改版后重新运行 EDA 设计规则检查，并用新版 PCB 回到 Far Bridge 对齐开孔、复查整套条件。'].join('\n');
     advice=`保持孔宽和高度位置不变，两孔对齐时轴距至少 ${fmt(goal)} mm，当前 ${fmt(pitch)} mm。请在 PCB 上拉开接口，再用新版板图复查。`;
    }else advice='请核对两孔位置与尺寸。先检查插接轴心，再复核隔墙。';
@@ -317,15 +325,29 @@ function renderTwin(){
   $('changePCB').click();revise({files:[twinFile(n)]},n);
  };
  const action=(name,fn)=>{text('twinNext',name);btn.hidden=false;btn.onclick=fn};
- const tip=t=>text('twinTip',`模拟改版 ${'ABC'[i]}　·　仅机械测试，禁止生产。${t}`);
- btn.hidden=true;
- if(!j||!other||!pair||!j.anchor||!other.anchor||other.du||other.dz||portsNow().length!==2){tip('已修改测试条件，可点顶部「双接口改版」重新开始。');return}
+ const tip=t=>text('twinTip',`模拟改版 ${'ABCD'[i]}　·　仅机械测试，禁止生产。${t}`);
+ const wrong=$('twinWrong');wrong.hidden=btn.hidden=true;
+ const reset=()=>tip('已修改测试条件，可点顶部「双接口改版」重新开始。');
+ if(!j||!other||!pair||!j.anchor||!other.anchor||portsNow().length!==2)return reset();
+ if((i===1||i===3)&&selected.r.port.items.some(q=>q.mode!=='trial'||q.pending))return reset();
+ if(i===3&&(other.du||other.dz)){
+  tip('D 版保持 J1 不动，把 J3 向右移了 0.2 mm。对齐它的开孔，再对照原要求。');
+  action('对齐 J3 看结果',()=>{focusPort('J3');$('portAlign').click()});return;
+ }
+ if(other.du||other.dz)return reset();
  if(!i){tip('先保留这两个开孔，看看 J1 向右移动 2 mm 后会怎样。');action('换到 B 版 →',()=>advance(1))}
  else if(j.du||j.dz){
-  tip(`J1 与当前孔口错位。只对齐 J1，再看两个孔之间还剩多少材料。`);
+  tip('J1 与当前孔口错位。只对齐 J1，再看两个孔之间还剩多少材料。');
   action('只对齐 J1',()=>{focusPort('J1');$('portAlign').click()});
  }else if(i===1&&!pair.ok){
-  tip('对齐后隔墙仍不足。C 版把板上的 J1 向左回移 0.2 mm，J3 保持原位。');action('换到 C 版 →',()=>advance(2));
- }else if(selected.pass)tip('当前条件下两孔及隔墙均通过。可保存报告或返回换板前对照。');
- else tip('请查看下方未满足的条件。');
+  const target=example.review?.target;
+  if(!target&&!FBReview.request(portsNow(),selected.r.port,'J1','J3'))return reset();
+  const reverse=target?.move==='J3';
+  tip(reverse?'已锁定移动 J3、保留 J1。C 版移动 J1，D 版移动 J3。':!target&&activePort().ref==='J3'?'示例默认移动 J1、保留 J3。如需移动 J3，请先锁定下方改版要求。':'对齐后隔墙仍不足。要求移动 J1、保留 J3。两版轴距相同，试试结果是否一样。');
+  wrong.hidden=false;text('twinWrong',reverse?'换到 D 版':'试试移错接口');wrong.onclick=()=>advance(3);
+  action('换到 C 版 →',()=>advance(2));
+ }else if(i>=2&&selected.pass){
+  tip(example.review?(reviewBlocked()?'局部装配通过，改版要求未通过。请核对上方位移。':'改版与局部装配都通过。可保存报告或回到 B 版试另一种改法。'):'当前局部装配通过，未启用改版要求对照。');
+  action('返回 B 版对照',()=>{returnTo=example.oldBoard;restore();$('portResult').scrollIntoView({block:'start'})});
+ }else tip('请查看下方未满足的条件。');
 }

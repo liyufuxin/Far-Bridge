@@ -19,12 +19,12 @@
  </div><p id="draftError" class="fail" role="alert"></p>
 </section>
 <section class="card" id="importer" hidden>
- <div class="row"><h2>准备一对图纸</h2><button class="quiet" id="closeImport">收起</button></div>
- <p>按住 Ctrl 同时选两份文件，也可以分开选。工程含多块 PCB 时会再让你选板。文件只在这台设备上计算。</p>
+ <div class="row"><h2>选择板图和复核依据</h2><button class="quiet" id="closeImport">收起</button></div>
+ <p>按住 Ctrl 同时选两份文件，也可以分开选。工程含多块 PCB 时会再让你选板。恢复任务时选改版前的 PCB 和任务 JSON，再换新版。文件只在本机计算。</p>
  <p>文件夹工程请选含 .eprj3 和 pcb 子目录的根目录。单独的 .eprj3 只保存索引。</p><p id="dirNote" role="status"></p><div class="pickers"><label>① PCB 工程<small>.epro2 / .epru / .epcb2 / .kicad_pcb</small><input type="file" id="pcbPick" accept=".epcb2,.epru,.epro2,.kicad_pcb"></label>
- <label>② 底壳图纸<small>毫米制文本 DXF，需含约定的 FB_* 图层</small><input type="file" id="casePick" accept=".dxf"></label></div>
+ <label>② 底壳图纸或改版任务<small>约定图层的毫米制 DXF，或本版保存的任务 JSON</small><input type="file" id="casePick" accept=".dxf,.json"></label></div>
  <div class="row"><div class="row"><button id="both" class="primary">同时选择两份文件</button><button id="startImport" disabled>检查已选文件</button></div><button id="pickPairDir">打开工程文件夹</button><input hidden type="file" id="pairDir" webkitdirectory multiple><button id="template">下载底壳示例 DXF</button></div>
- <input type="file" hidden multiple id="pair" accept=".epcb2,.epru,.epro2,.kicad_pcb,.dxf">
+ <input type="file" hidden multiple id="pair" accept=".epcb2,.epru,.epro2,.kicad_pcb,.dxf,.json">
  <button class="quiet" id="switchDraft">只有 PCB？先生成底壳初稿 →</button>
  <details><summary>图层约定与旧版台肩特例</summary><div class="content"><p>外壳尺寸由你指定。演示数据没有实物验证。</p><p>在模型空间用毫米绘制 FB_OUTER 外壁和 FB_CAVITY 内腔，使用直线与四分之一圆弧。用 FB_DATUM 点对齐 PCB 外接框左下角，保持相同方向。</p><p>在 FB_PIN 画定位柱圆，FB_RIB 画闭合矩形支撑面。按示例补上 FB_SEAT 落座线、FB_ROOT 穿过落座高度的竖直线（直柱）或四分之一圆弧（台肩特例）、FB_STOP 限位线和 FB_RULE 公差文字。需要两组限位时同时补 FB_STOP2 与 SPLIT。每个接口保留一个矩形和同层 FBP1 参数文字。图层依次为 FB_PORT、FB_PORT_02 等，HAS_PORT 写开孔总数。FB_RULE 中的 FIX_FEET=1 表示保留本工具生成的四角支撑台。</p>
  <p>旧图的台肩圆角紧邻孔口，仅用于复查这种特殊结构。七家历史答案只对应 ESP32 原图。</p><button data-archive="0">ESP32 台肩特例与历史复算</button> <button data-archive="1">FB-02C 台肩特例</button></div></details>
@@ -78,13 +78,18 @@
  <div class="legend" id="legend"><span>PCB</span><span>底壳</span><span id="ribLegend">支撑筋</span><span id="copperLegend">底层走线与过孔</span></div><p id="caption"></p>
  <div class="choices" id="quick"></div></section>
 </div>
+<section class="card" id="reviewPanel" hidden aria-label="改版要求核对">
+ <div class="row"><h2 id="reviewName" role="status"></h2><div class="row"><button id="reviewAction" class="primary" hidden></button><button id="reviewSwap" class="primary">选择新版 PCB</button><button id="reviewSave">保存改版任务</button><button id="reviewStop" class="quiet">结束对照</button></div></div>
+ <p id="reviewSource"></p><div id="reviewStats"></div><p id="reviewHelp"></p><small id="reviewMessage" role="status"></small>
+ <details id="reviewDetail"><summary>核对板框、孔位和各接口焊盘</summary><p id="reviewProfile"></p><div id="reviewChecks"></div><p id="reviewLimit"></p></details>
+</section>
 <section id="portResult" class="card" hidden>
  <p id="caseDiff" role="status" hidden></p>
- <div id="twinBar" class="row" hidden><span id="twinTip"></span><button id="twinNext" class="primary"></button></div>
+ <div id="twinBar" class="row" hidden><span id="twinTip"></span><button id="twinWrong" hidden>试试移错接口</button><button id="twinNext" class="primary"></button></div>
  <div class="row portNav"><div id="portTabs" role="group" aria-label="选择开孔位号"></div><button id="portAdd" class="quiet">＋ 添加接口</button></div>
  <div class="row"><h2 id="portTitle"></h2><div class="row"><button id="portEdit" class="quiet">编辑参数</button><button id="portOffset">试一下错开 2 mm</button><button id="portAlign">重新对齐开孔</button></div></div>
  <div class="portSplit"><div id="portChart"></div><div><b id="portStatus" role="status"></b><p id="portDiff"></p><div id="portFacts"></div><p id="portHelp" class="fail"></p><p id="portOrigin"></p></div></div>
- <div id="webPanel" hidden><div id="webChart"></div><div><b id="webTitle"></b><p id="webDetail"></p><p id="webAdvice"></p><div id="webOthers"></div><details id="pcbBrief" hidden><summary>给画板 AI 的改版要求</summary><textarea id="pcbTask" readonly aria-label="给画板 AI 的改版要求"></textarea><button id="copyPCB">复制改版要求</button> <small id="copyStatus" role="status"></small></details></div></div>
+ <div id="webPanel" hidden><div id="webChart"></div><div><b id="webTitle"></b><p id="webDetail"></p><p id="webAdvice"></p><div id="webOthers"></div><details id="pcbBrief" hidden><summary>给画板 AI 的改版要求</summary><textarea id="pcbTask" readonly aria-label="给画板 AI 的改版要求"></textarea><button id="copyPCB">复制改版要求</button> <button id="reviewStart" class="primary">锁定这份要求</button> <small id="copyStatus" role="status"></small></details></div></div>
 </section>
 <section id="results" hidden>
  <button id="more" class="quiet" aria-controls="detailsArea" aria-expanded="false">展开完整复核结果</button>
@@ -116,6 +121,6 @@
  <div class="row"><button id="portTrial">填入演示假设</button><label><input id="portConfirm" type="checkbox"> 我已核对方向、基准和全部尺寸</label></div>
  <p id="portPreview" role="status"></p><div class="row"><button class="quiet" id="portRemove">移除开孔</button><button id="portKeep">只复核原窗口</button><button class="primary" id="portApply">生成开孔并复核</button></div>
 </dialog>
-<dialog id="revisionDialog" aria-labelledby="revisionHead"><div class="row"><h2 id="revisionHead">换新版 PCB 复查</h2><button class="quiet" id="cancelChange">取消</button></div><p id="revisionHint"></p><p>保留板框左下角基准、开孔、定位柱和支撑面。请选方向一致的新板。换板后需重新确认空底面。</p><div class="row"><button class="primary" id="revisionFile">选择新版板图</button><button id="revisionDir">打开工程文件夹</button></div><p id="revisionError" role="alert"></p></dialog>
+<dialog id="revisionDialog" aria-labelledby="revisionHead"><div class="row"><h2 id="revisionHead">换新版 PCB 复查</h2><button class="quiet" id="cancelChange">取消</button></div><p id="revisionHint"></p><p id="revisionGoal" hidden></p><p>保留板框左下角基准、开孔、定位柱和支撑面。请选方向一致的新板。换板后需重新确认空底面。</p><div class="row"><button class="primary" id="revisionFile">选择新版板图</button><button id="revisionDir">打开工程文件夹</button></div><p id="revisionError" role="alert"></p></dialog>
 <dialog id="fbChoose"><form method="dialog"><h2>选择板图</h2><select id="fbPickBoard" aria-label="板图"></select><button value="cancel">取消</button> <button value="ok" class="primary">确定</button></form></dialog>
 <script>__LIBS__</script><script>const DATA=__DATA__;</script><script>__APP__</script></body></html>

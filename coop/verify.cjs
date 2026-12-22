@@ -172,3 +172,4 @@ for(const [offset,radial,pass] of [[0,.1002,true],[.15,-.0498,false],[.05,.0502,
 }
 console.log('OK: cylindrical mesh, explicit DXF profiles, retained pads, draft round trips, copper collision, absent data and P1 offset trial');
 require('./verify-ports.cjs');
+require('./verify-review.cjs');

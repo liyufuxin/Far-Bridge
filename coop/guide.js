@@ -22,7 +22,7 @@ $('pickPairDir').onclick=()=>$('pairDir').click();
 $('pairDir').onchange=()=>{
  if(!$('pairDir').files.length)return;
  $('pcbPick').value='';pairProject=null;
- try{pairProject=projectFolder($('pairDir'));text('dirNote',`已选 ${pairProject.name} · ${pairProject.folder.length} 份板图，请再选择底壳 DXF。`)}catch(e){text('dirNote',e.message)}
+ try{pairProject=projectFolder($('pairDir'));text('dirNote',`已选 ${pairProject.name} · ${pairProject.folder.length} 份板图，请再选择底壳 DXF 或改版任务 JSON。`)}catch(e){text('dirNote',e.message)}
  refreshPair();
 };
 $('startImport').onclick=()=>importFiles(pairFiles());
@@ -67,7 +67,7 @@ function showChoices(){
  $('quick').innerHTML=options.map(p=>{
   const {xy,seat,limit,rib}=p.r;
   let ok=xy.ok,value=`${xy.value<0?'重叠':'净距'} ${fmt(Math.abs(xy.value),4)} mm`;
-  if((example.draft||p.r.port)&&view==='solid'){ok=p.pass;value=p.pass?countChecks()+'通过':p.reasons.length+' 项需处理'}else if(view==='section'&&sectionTab==='seat'){
+  if((example.draft||p.r.port)&&view==='solid'){ok=p.pass;value=p.pass?(example.review?'局部装配通过':countChecks()+'通过'):p.reasons.length+' 项需处理'}else if(view==='section'&&sectionTab==='seat'){
    ok=seat.ok;value=state.s.fillet===0?(seat.items.length?`净距 ${fmt(Math.min(...seat.items.map(q=>q.radial??NaN)),4)} mm`:'未指定孔位'):`台肩下沉 ${fmt(p.proposal.relief)} mm`;
   }else if(view==='section'){
    ok=limit.ok;value=ok===null?'限位待核':ok?`${limit.groups.length} 组限位通过`:'限位超限';
@@ -87,7 +87,9 @@ function refreshPanel(){
  $('guide').hidden=!active;$('controls').hidden=active;$('more').hidden=!active;
  if(!active){
   expand(true);$('suggest').hidden=false;
-  if(selected.r.port&&!selected.r.port.ok){
+  if(reviewBlocked()){
+   text('advice',reviewSummary(reviewNow())+'。');text('suggest','查看改版要求');$('suggest').onclick=()=>$('reviewPanel').scrollIntoView({block:'start'});
+  }else if(selected.r.port&&!selected.r.port.ok){
    text('advice',selected.r.port.issues[0]+'。请查看下方接口侧视图。');text('suggest','看开孔与插头的相对位置');$('suggest').onclick=()=>{focusPort(FBPorts.items(selected.r.port).find(a=>!a.ok).ref);$('portResult').scrollIntoView({block:'center'})};
   }else if(example.change&&selected===baseline){
    text('advice',baseline.pass?'当前板图与所选底壳在设定条件下通过。请核对接口型号与方向。':'请复核当前底壳。'+(baseline.reasons[0]||'请核对装配条件。'));text('suggest','查看复核结果');$('suggest').onclick=()=>$('selection').scrollIntoView({block:'start'});
