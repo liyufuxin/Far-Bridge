@@ -27,7 +27,7 @@ function populateDraft(e,saved){
  $('feetLabel').hidden=desc.holes.length!==4;
  $('draftFeet').checked=saved?o.bearings:!!e.pads;$('moreDraft').open=false;$('draftParams').hidden=false;text('draftError','');
  const {width,height,holes,refs}=desc;
- text('draftStatus',`${e.boardFile}${e.document?.title?' · '+e.document.title:''}　·　板框 ${width} × ${height} mm　·　${e.pcb.thickness?'板厚 '+e.pcb.thickness+' mm':'板厚未知，限位待核'}　·　${holes.length} 个安装孔`);
+ text('draftStatus',`${e.boardFile}${e.document?.title?' · '+e.document.title:''}　·　板框 ${width} × ${height} mm　·　${e.pcb.thickness?'板厚 '+e.pcb.thickness+' mm':'板厚未知，限位待核'}　·　${holes.length} 个安装孔${e.portOverride?' · 保留现有开孔坐标并重新检查':''}`);
  for(const k of Object.keys(spec))$('draft-'+k).value=o[k];
  $('draftRef').value=o.ref;$('draftRefs').replaceChildren(...refs.map(ref=>new Option(ref,ref)));
  $('draftHoles').replaceChildren();
@@ -39,7 +39,7 @@ function populateDraft(e,saved){
  previewDraft();
 }
 function startDraft(e){
- setImport(false);hideDraft();$('draftPane').hidden=false;$('draftParams').hidden=true;text('draftError','');text('draftStatus','支持 .epro2、.epru、.epcb2 和 .kicad_pcb。文件只在本机读取。');
+ setImport(false);hideDraft();$('draftPane').hidden=false;$('draftParams').hidden=true;text('draftError','');text('draftStatus','支持 .epro2、.epru、.epcb2 和 .kicad_pcb。使用 .eprj3 时请选择整个工程文件夹。仅在本机读取。');
  if(e)populateDraft(e,e.draft?.parameters);
  $('draftPane').scrollIntoView({block:'start'});
 }
@@ -47,8 +47,15 @@ $('newDraft').onclick=$('switchDraft').onclick=()=>startDraft();
 $('editDraft').onclick=()=>{if(example?.draft)startDraft(example)};$('closeDraft').onclick=hideDraft;
 $('draftParams').oninput=()=>{text('draftError','');previewDraft()};
 buttons('seed',(b,i)=>b.onclick=()=>{draftTicket++;$('draftFile').value='';populateDraft(DATA.examples[i])});
-$('draftFile').onchange=async event=>{
- const f=event.target.files[0];if(!f)return;
+$('pickDraftDir').onclick=()=>$('draftDir').click();
+$('draftFile').onchange=() => loadDraftFile($('draftFile').files[0]);
+$('draftDir').onchange=()=>{
+ if(!$('draftDir').files.length)return;
+ $('draftFile').value='';
+ try{loadDraftFile(projectFolder($('draftDir')))}catch(e){draftTicket++;draftBoard=null;$('draftParams').hidden=true;text('draftStatus','请重新选择工程。');text('draftError',e.message)}
+};
+async function loadDraftFile(f){
+ if(!f)return;
  const stamp=++draftTicket;draftBoard=null;$('draftParams').hidden=true;text('draftError','');text('draftStatus','正在读板图…');
  try{
   const e=await readPCB(f);if(stamp!==draftTicket)return;
@@ -59,7 +66,7 @@ $('makeDraft').onclick=()=>{
  if(!draftBoard)return;
  try{
   const o=draftOptions(),{pcb,hash,boardFile,document:doc}=draftBoard,{src,draft}=FBDraft.generate(pcb,o);
-  openBoard({id:'import',label:'本机生成初稿',shellFile:'底壳初稿.dxf',boardFile,document:doc,hash,pcb,src,draft,pads:draft.pads,ref:o.ref,history:[]});
+  openBoard({id:'import',label:'本机生成初稿',...(draftBoard.portOverride?{portOverride:draftBoard.portOverride}:{}),shellFile:'底壳初稿.dxf',boardFile,document:doc,hash,pcb,src,draft,pads:draft.pads,ref:o.ref,history:[]});
   $('toolbar').scrollIntoView({block:'start'});
  }catch(err){$('moreDraft').open=true;text('draftError',err.message)}
 };

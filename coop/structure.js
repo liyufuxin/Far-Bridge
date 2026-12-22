@@ -30,24 +30,48 @@ const FBStructure=(()=>{
  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
  const unit=v=>{const d=Math.hypot(...v);return v.map(x=>x/d)};
  function mesh(state,p,z,pose,walls){
-  const {s,g,board}=state,{floor,seatHeight:seat,wallHeight:wall,pinHeight:pin}=z;
+  const {s,g,board}=state,{floor,pinHeight:pin}=z;let {seatHeight:seat,wallHeight:wall}=z;
+  const windowInfo=walls&&p.r?.port?.cut?p.r.port:null;
+  if(s.port){seat=s.port.seat;wall=s.port.wall}
   const tris=[],up=[0,0,1],down=[0,0,-1];
   const add=(a,b,c,n,rgb)=>{if(tris.length>=180000)throw Error('图元较多，请切回平面图查看');tris.push([a,b,c,n,rgb])};
   const face=(rings,h,col,n=up)=>surface(rings,(a,b,c)=>add([...a,h],[...b,h],[...c,h],n,col));
-  function sides(ring,h,t,col,inside=false,next=ring){
+  // Replace the wall strip on each skin by four faces, plus four reveal faces.
+  function quad(A,B,C,D,n,col){add(A,B,C,n,col);add(A,C,D,n,col)}
+  function wallPoint(u,v,h){return windowInfo.axisId?[v,u,h]:[u,v,h]}
+  function strip(a,b,f,g,n,col){
+   const w=windowInfo,k=w.axisId,v=a[1-k],lo=Math.min(a[k],b[k]),hi=Math.max(a[k],b[k]);
+   const [l,r,z,t]=w.box;
+   if(Math.abs(v-b[1-k])>1e-6||Math.min(Math.abs(v-w.inside),Math.abs(v-w.outside))>1e-6||lo>l||hi<r)return false;
+   for(const [x,y,bottom,top] of [[lo,l,f,g],[r,hi,f,g],[l,r,f,z],[l,r,t,g]]){
+    quad(wallPoint(x,v,bottom),wallPoint(y,v,bottom),wallPoint(y,v,top),wallPoint(x,v,top),n,col);
+   }
+   return true;
+  }
+  function reveals(w){
+   const [l,r,b,t]=w.box,edge=[0,0,0],color=[56,100,136];edge[w.axisId]=1;
+   const loop=[[l,b],[r,b],[r,t],[l,t]];
+   for(const [i,n] of [up,edge.map(v=>-v),down,edge].entries()){
+    const pt=(j,v)=>wallPoint(loop[j][0],v,loop[j][1]),k=(i+1)%4;
+    quad(pt(i,w.outside),pt(k,w.outside),pt(k,w.inside),pt(i,w.inside),n,color);
+   }
+  }
+  function sides(ring,h,t,col,inside=false,next=ring,skin=false){
    const winding=ring.reduce((sum,[x,y],i)=>{const [u,v]=ring[(i+1)%ring.length];return sum+x*v-y*u},0);
    const sign=(inside?-1:1)*Math.sign(winding);
    for(let i=0;i<ring.length;i++){
     const j=(i+1)%ring.length,a=[...ring[i],h],b=[...ring[j],h],c=[...next[j],t],d=[...next[i],t];
     let n=cross(b.map((x,k)=>x-a[k]),d.map((x,k)=>x-a[k]));if(!Math.hypot(...n))continue;
-    n=unit(n).map(x=>x*sign);add(a,b,c,n,col);add(a,c,d,n,col);
+    n=unit(n).map(x=>x*sign);
+    if(skin&&windowInfo&&strip(a,b,h,t,n,col))continue;
+    add(a,b,c,n,col);add(a,c,d,n,col);
    }
   }
   const solid=(ring,h,t,top,side)=>{face([ring],t,top);sides(ring,h,t,side)};
   const shell=[163,182,201],inside=[138,162,184],post=[235,151,62];
   face([s.outer],-floor,[136,157,178],down);face([walls?p.outline:s.outer],0,[219,229,239]);
-  sides(s.outer,-floor,walls?wall:0,shell);
-  if(walls){face([s.outer,p.outline],wall,[195,210,223]);sides(p.outline,0,wall,inside,true)}
+  sides(s.outer,-floor,walls?wall:0,shell,false,s.outer,true);
+  if(walls){face([s.outer,p.outline],wall,[195,210,223]);sides(p.outline,0,wall,inside,true,p.outline,true);if(windowInfo)reveals(windowInfo)}
   for(const box of p.proposal.ribs)solid(C.box(box),0,seat,[49,190,155],[25,153,129]);
   for(const [x,y,r] of s.pins){
    const R=s.fillet,root=seat-p.proposal.relief;
@@ -111,16 +135,28 @@ const FBStructure=(()=>{
    el('wallToggle').textContent=walls?'隐藏侧壁':'显示侧壁';
    el('zLabel').textContent=`演示高度（可改） · 底板 ${z.floor} / 支撑 ${z.seatHeight} / 侧壁 ${z.wallHeight} / 柱顶 ${z.pinHeight} mm`;
    const {board,s}=state;
+   for(const k of ['seatHeight','wallHeight']){
+    const field=el('z-'+k);field.disabled=!!s.port;field.value=s.port?(k==='seatHeight'?s.port.seat:s.port.wall):z[k];
+   }
+   if(s.port)el('zLabel').textContent=`支撑 ${s.port.seat} / 侧壁 ${s.port.wall} mm · 由开孔条件指定`;
+   el('portFace').hidden=!s.port||!walls;
    try{
     if(!(board.thickness>0))throw Error('板图缺少厚度，请补齐后查看 3D');
-    if(z.seatHeight<p.proposal.relief||z.pinHeight<s.fillet-p.proposal.relief)throw Error('演示高度容不下柱根圆角，请调整支撑筋高或柱顶高度');
+    if((s.port?.seat??z.seatHeight)<p.proposal.relief||z.pinHeight<s.fillet-p.proposal.relief)throw Error('演示高度容不下柱根圆角，请调整支撑筋高或柱顶高度');
     if(!p.r.wall.ok&&p.r.wall.value<=.002)throw Error('内腔越过外壁，请先在平面图修正轮廓');
     scene=FBRaster.prepare(mesh(state,p,z,pose,walls));
     const fixedPads=(state.opts.pads||[]).filter(pad=>p.proposal.ribs.some(box=>box.every((v,i)=>v===pad[i]))).length;
-    el('caption').textContent=`${p.label} · 板厚 ${board.thickness} mm · ${s.pins.length} 根${s.fillet===0?'直定位柱':'带圆角台肩的定位柱'} · ${fixedPads?`${fixedPads} 处支撑台 · `:''}${p.proposal.ribs.length-fixedPads} 段支撑筋。仅示意，未校核受力与整机碰撞。`;
+    el('caption').textContent=`${s.port?(p.r.port.cut?(walls?`${s.port.ref} 侧壁开孔`:'已隐藏开孔侧壁'):'开孔超界，保留实壁')+' · ':''}${p.label} · 板厚 ${board.thickness} mm · ${s.pins.length} 根${s.fillet===0?'直定位柱':'带圆角台肩的定位柱'} · ${fixedPads?`${fixedPads} 处支撑台 · `:''}${p.proposal.ribs.length-fixedPads} 段支撑筋。仅示意，未校核受力与整机碰撞。`;
     request();
    }catch(e){clearScene();el('caption').textContent=e.message}
   }
+  function front(){
+   if(!state?.s.port)return;
+   pose='case';walls=true;home();
+   xAxis={B:[1,0,0],T:[-1,0,0],L:[0,-1,0],R:[0,1,0]}[state.s.port.side];
+   yAxis=[0,0,1];rotate(.18,-.22);rebuild();
+  }
+  el('portFace').onclick=front;
   function setPose(k){pose=k;rebuild()}
   function zoomBy(factor,x=0,y=0){const old=zoom;zoom=Math.max(.5,Math.min(10,zoom*factor));dx=x+(dx-x)*zoom/old;dy=y+(dy-y)*zoom/old;request()}
   canvas.onpointerdown=e=>{if(e.button!==0||drag)return;canvas.setPointerCapture(e.pointerId);drag=e};
@@ -151,7 +187,7 @@ const FBStructure=(()=>{
   function defaultZ(saved=defaults){z=Object.fromEntries(Object.keys(defaults).map(k=>[k,saved[k]]));for(const k in z)el('z-'+k).value=z[k];rebuild()}
   el('defaultZ').onclick=()=>defaultZ();
   new ResizeObserver(request).observe(canvas);home();
-  return {show(s,q){state=s;p=q;rebuild()},clear(){state=p=null;clearScene()},reset(saved){pose='split';walls=true;el('heights').open=false;defaultZ(saved);home()},pose:setPose,assumptions:()=>({...z,unit:'mm',source:'仅供演示，未写入 DXF 或作为检查条件'})};
+  return {show(s,q){state=s;p=q;rebuild()},clear(){state=p=null;clearScene()},reset(saved){pose='split';walls=true;el('heights').open=false;defaultZ(saved);home()},pose:setPose,front,assumptions:(sh=state?.s)=>({...z,...(sh?.port?{seatHeight:sh.port.seat,wallHeight:sh.port.wall}:{}),unit:'mm',source:sh?.port?'支撑和侧壁高度用于接口检查，其他仅供演示':'仅供演示，未写入 DXF 或作为检查条件'})};
  }
  return {mount,surface,mesh};
 })();

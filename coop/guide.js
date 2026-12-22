@@ -2,19 +2,29 @@
 // The tour is a view of the same checked objects and downloads as the workbench.
 let step=-1,returnTo=null,rejectedWall;
 const model=FBStructure.mount($('model'));
+let pairProject=null;
 const setImport=open=>{
  if(open)hideDraft();
  $('importer').hidden=!open;$('load').setAttribute('aria-expanded',open);
  if(!open)for(const id of ['pcbPick','casePick','pair'])$(id).value='';
- if(!open)$('startImport').disabled=true;
+ if(!open){$('startImport').disabled=true;pairProject=null;text('dirNote','')}
 };
 $('load').onclick=()=>{setImport($('importer').hidden);if(!$('importer').hidden)$('importer').scrollIntoView({block:'nearest'})};
 $('closeImport').onclick=()=>setImport(false);
 $('template').onclick=()=>save('ESP-straight.dxf',DATA.examples[0].src);
 $('both').onclick=()=>$('pair').click();
 $('pair').onchange=e=>{const files=[...e.target.files];e.target.value='';importFiles(files)};
-const pairFiles=()=>[...$('pcbPick').files,...$('casePick').files];
-$('pcbPick').onchange=$('casePick').onchange=()=>{$('startImport').disabled=pairFiles().length!==2};
+const pairFiles=()=>[...(pairProject?[pairProject]:$('pcbPick').files),...$('casePick').files];
+const refreshPair=()=>{$('startImport').disabled=pairFiles().length!==2};
+$('casePick').onchange=refreshPair;
+$('pcbPick').onchange=()=>{pairProject=null;text('dirNote','');refreshPair()};
+$('pickPairDir').onclick=()=>$('pairDir').click();
+$('pairDir').onchange=()=>{
+ if(!$('pairDir').files.length)return;
+ $('pcbPick').value='';pairProject=null;
+ try{pairProject=projectFolder($('pairDir'));text('dirNote',`已选 ${pairProject.name} · ${pairProject.folder.length} 份板图，请再选择底壳 DXF。`)}catch(e){text('dirNote',e.message)}
+ refreshPair();
+};
 $('startImport').onclick=()=>importFiles(pairFiles());
 function expand(open){
  $('detailsArea').hidden=!open;$('more').setAttribute('aria-expanded',open);
@@ -28,22 +38,26 @@ function edit(){
  returnTo=null;leaveGuide();if(selected)select(selected);
  if(matchMedia('(max-width:870px)').matches)$('controls').scrollIntoView({block:'start'});
 }
+function snapshot(){
+ return {example,state,extra,selected,view,z:model.assumptions(state.s),modes:[...document.querySelectorAll('[data-mode]')].map(b=>b.getAttribute('aria-pressed')),coverage:$('coverage').textContent,task:$('task').value,raw:$('raw').value,meta:$('meta').textContent,source:$('source').textContent,sourceNote:$('sourceNote').textContent,verdict:$('verdict').textContent,trade:$('trade').textContent,hint:$('hint').textContent};
+}
 function startTour(){
- if(example?.id==='import'&&state){
-  returnTo={example,state,extra,selected,view,z:model.assumptions(),coverage:$('coverage').textContent,task:$('task').value,raw:$('raw').value,meta:$('meta').textContent,source:$('source').textContent,sourceNote:$('sourceNote').textContent,verdict:$('verdict').textContent,trade:$('trade').textContent,hint:$('hint').textContent};
- }
- openBoard(example&&example.id!=='import'&&!example.archive?example:DATA.examples[0],true);
+ if((example?.id==='import'||example?.portOverride||example?.archive)&&state)returnTo=snapshot();
+ openBoard(DATA.examples.find(e=>e.id===example?.id&&!example.archive)||DATA.examples[0],true);
 }
 function restore(){
  if(!returnTo)return edit();
  const back=returnTo;returnTo=null;reset();leaveGuide();
  ({example,state,extra,view}=back);draftTools();model.reset(back.z);text('coverage',back.coverage);
  for(const id of ['inset','net','minWall','ref'])$(id).value=state.opts[id];
+ $('emptyRow').hidden=!FBSolve.topOnly(example.pcb);$('emptyOK').checked=!!state.opts.confirmTopOnly;
  for(const id of ['meta','source','sourceNote','verdict','trade','hint'])text(id,back[id]);
  $('issues').innerHTML=state.issues.map(t=>`<div>${esc(t)}</div>`).join('');
  $('task').value=back.task;$('raw').value=back.raw;$('supportOptions').open=!!state.opts.ref;
- $('results').hidden=false;$('history').hidden=true;buttons('board',b=>b.setAttribute('aria-pressed',false));
- buttons('mode',(b,i)=>{b.hidden=i!=='0';b.setAttribute('aria-pressed',false)});select(back.selected);
+ $('results').hidden=false;$('history').hidden=!example.history.length;
+ text('historicalTitle',`2.0 七家原答复算　·　当前通过 ${state.previous.filter(p=>p.pass).length} / ${example.history.length}`);
+ buttons('board',(b,i)=>b.setAttribute('aria-pressed',DATA.examples[i].id===example.id&&!example.archive));
+ buttons('mode',(b,i)=>{b.hidden=example.id==='import'&&i!=='0';b.setAttribute('aria-pressed',back.modes[i])});select(back.selected);
 }
 function showChoices(){
  if(!state||!selected)return;
@@ -53,7 +67,7 @@ function showChoices(){
  $('quick').innerHTML=options.map(p=>{
   const {xy,seat,limit,rib}=p.r;
   let ok=xy.ok,value=`${xy.value<0?'重叠':'净距'} ${fmt(Math.abs(xy.value),4)} mm`;
-  if(example.draft&&view==='solid'){ok=p.pass;value=p.pass?'五项通过':p.reasons.length+' 项需处理'}else if(view==='section'&&sectionTab==='seat'){
+  if((example.draft||p.r.port)&&view==='solid'){ok=p.pass;value=p.pass?countChecks()+'通过':p.reasons.length+' 项需处理'}else if(view==='section'&&sectionTab==='seat'){
    ok=seat.ok;value=state.s.fillet===0?(seat.items.length?`净距 ${fmt(Math.min(...seat.items.map(q=>q.radial??NaN)),4)} mm`:'未指定孔位'):`台肩下沉 ${fmt(p.proposal.relief)} mm`;
   }else if(view==='section'){
    ok=limit.ok;value=ok===null?'限位待核':ok?`${limit.groups.length} 组限位通过`:'限位超限';
@@ -73,7 +87,11 @@ function refreshPanel(){
  $('guide').hidden=!active;$('controls').hidden=active;$('more').hidden=!active;
  if(!active){
   expand(true);$('suggest').hidden=false;
-  if(example.draft&&(!points.length||!state.s.pins.length||!ok.length)){
+  if(selected.r.port&&!selected.r.port.ok){
+   text('advice',selected.r.port.issues.join('。')+'。请查看下方接口侧视图。');text('suggest','看开孔与插头的相对位置');$('suggest').onclick=()=>$('portResult').scrollIntoView({block:'center'});
+  }else if(example.change&&selected===baseline){
+   text('advice',baseline.pass?'新版 PCB 与保留的底壳在当前条件下通过。请核对接口型号与方向。':'当前显示换板前的外壳。'+(baseline.reasons[0]||'请核对装配条件。'));text('suggest','查看复核结果');$('suggest').onclick=()=>$('selection').scrollIntoView({block:'start'});
+  }else if(example.draft&&(!points.length||!state.s.pins.length||!ok.length)){
    text('advice',!state.s.pins.length?'没有指定定位柱，当前只提供初稿参考。':!points.length?'请指定位号，生成支撑面后再检查。':issues[0]||baseline.reasons[0]||'请核对参数。');
    text('suggest','编辑初稿参数');$('suggest').onclick=()=>$('editDraft').click();
   }else if(!points.length){
@@ -86,8 +104,8 @@ function refreshPanel(){
   }else if(selected===baseline&&!baseline.pass){
    text('advice',baseline.reasons[0]+'。选择通过的方案查看修改结果。');text('suggest','看修复方案');$('suggest').onclick=()=>select(area);
   }else{
-   text('advice',selected.pass?`已选「${selected.label}」。${selected===baseline?'原图已通过五项检查。':'可在下方保存图纸和报告。'}`:selected.reasons.join('。'));
-   text('suggest',selected.pass?'查看五项检查与导出':'看通过的方案');$('suggest').onclick=()=>selected.pass?$('selection').scrollIntoView({block:'start'}):select(area);
+   text('advice',selected.pass?`已选「${selected.label}」。${selected===baseline?'原图已通过'+countChecks()+'检查。':'可在下方保存图纸和报告。'}`:selected.reasons.join('。'));
+   text('suggest',selected.pass?'查看'+countChecks()+'检查与导出':'看通过的方案');$('suggest').onclick=()=>selected.pass?$('selection').scrollIntoView({block:'start'}):select(area);
   }
   return;
  }
@@ -142,5 +160,5 @@ $('guideRead').onclick=()=>$('readFile').click();$('next').onclick=()=>go(step+1
 $('skip').onclick=restore;$('edit').onclick=edit;$('tour').onclick=startTour;
 buttons('board',(b,i)=>b.onclick=()=>openBoard(DATA.examples[i],step>=0));
 buttons('mode',(b,i)=>b.onclick=()=>preset(+i));buttons('view',(b,k)=>b.onclick=()=>{view=k;plot()});
-for(const id of ['inset','net','minWall','ref'])$(id).oninput=()=>{if(!example)return;buttons('mode',b=>b.setAttribute('aria-pressed',false));compute()};
+for(const id of ['inset','net','minWall','ref','emptyOK'])$(id).oninput=()=>{if(!example)return;buttons('mode',b=>b.setAttribute('aria-pressed',false));compute()};
 text('version',DATA.cfg.version+'　/　离线试用');document.title+=' '+DATA.cfg.version;startTour();

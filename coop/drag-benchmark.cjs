@@ -20,9 +20,13 @@ async function measure(){
   await page.goto(pathToFileURL(path.resolve(file)).href);
   await page.waitForSelector('#guide:visible');const stats=[];
   for(const i of [0,1]){
-   if(i){await page.click('[data-board="1"]');await page.waitForSelector('#guide:visible')}
+   if(i){await page.click('#tour');await page.waitForSelector('#guide:visible');await page.click('[data-board="1"]');await page.waitForSelector('#guide:visible')}
    await page.click('#next');await page.click('#next');await page.waitForSelector('#model:visible');
-   for(const [pose,enlarge] of [['split',0],['join',3]]){
+   for(const [pose,enlarge] of [['split',0],['join',3],['case',0]]){
+    if(pose==='case'){
+     await page.click('#portOpen');await page.click('#portApply');await page.waitForSelector('#portResult:visible');
+     assert(await page.evaluate(()=>selected.r.port.cut&&selected.r.port.ok));
+    }
     await page.click('#home');await page.click(`[data-pose="${pose}"]`);
     for(let n=0;n<enlarge;n++)await page.click('#plus');
     await page.waitForTimeout(200);

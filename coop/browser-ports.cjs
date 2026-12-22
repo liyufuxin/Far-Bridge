@@ -1,0 +1,66 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),os=require('node:os');
+const {sha,read}=require('./fixtures.cjs'),D=require('../case-dxf');
+module.exports=async function testPorts({p,click,wait,dl,upload,noOverflow,screenshot,frame,file,channel}){
+ const portReady=()=>p.waitForSelector('#portResult:visible');
+ const calc=()=>p.evaluate(()=>({id:selected.id,port:selected.r.port,pass:selected.pass,window:state.s.port,initial:example.change?.initialResults?.port}));
+ const show=async name=>{await frame();if(process.env.FB_SCREEN)await p.screenshot({path:path.join(process.env.FB_SCREEN,`${channel}-${name}.png`)})};
+ const size=async width=>{await p.setViewportSize({width,height:width>900?1040:875});await noOverflow()};
+ await size(1340);await p.click('#tour');await p.waitForSelector('#guide:visible');await p.click('#portOpen');await p.waitForSelector('#portDialog:visible');
+ assert.equal(await p.inputValue('#portRef'),'J1');assert.match(await p.innerText('#portPreview'),/演示假设/);
+ await p.click('#portMore summary');await p.fill('#port-wall','0');assert(await p.isDisabled('#portApply'));await p.click('#portTrial');
+ for(const w of [320,390,768,900]){await size(w);assert(await p.locator('#portDialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1))}
+ await size(1340);await p.click('#portMore summary');await show('port-dialog');await click('#portApply');await portReady();
+ const initial=await calc();assert(initial.pass);assert.equal(initial.port.along,.2);assert.equal(initial.id,'area');assert.equal(initial.port.reach,.889);
+ assert.match(await p.innerText('#selectionStatus'),/六项通过/);assert.equal(await p.locator('#facts>*').count(),6);
+ assert(await p.isDisabled('#z-wallHeight'));assert(await p.isDisabled('#z-seatHeight'));await show('port-on');
+ await p.click('[data-view=plan]');assert.match(await p.innerText('#diagram'),/J1/);await p.click('[data-view=solid]');
+ const buf=await dl('download');assert.equal(buf.toString(),fs.readFileSync(file('接口开孔/esp-J1.dxf'),'utf8'));
+ const proof=JSON.parse(await dl('report'));assert.equal(proof.previewOnly.wallHeight,10);assert.equal(proof.window.mode,'trial');assert.deepEqual(proof.window,initial.window);
+ assert.equal(proof.alternatives.find(a=>a.id===proof.selected).dxfSHA256,sha(buf));
+ await click('#portOffset');await portReady();const off=await calc();assert.equal(off.port.along,-1.8);assert.equal(off.id,'area');assert(!off.pass);assert(await p.isDisabled('#download'));
+ assert.match(await p.innerText('#portStatus'),/横向/);assert(!/五项通过|六项通过/.test(await p.innerText('#quick')));await show('port-off');
+ for(const w of [320,390,768,900]){await size(w);if(w===390)await screenshot('port-mobile')}
+ await size(1340);await click('#portAlign');assert.deepEqual(await calc(),initial);await p.click('#tour');await p.waitForSelector('#guide:visible');await click('#skip');assert.deepEqual(await calc(),initial);
+ await upload(buf);assert.match(await p.innerText('#message'),/六项通过/);const changed=D.read(buf.toString());changed.port.box[1]+=1;
+ await upload(Buffer.from(D.write(changed)));assert.match(await p.innerText('#message'),/拒绝回读/);assert(await p.isDisabled('#download'));
+ await p.click('#portEdit');await p.fill('#port-w','11');await click('#portKeep');assert.deepEqual((await calc()).window.box,initial.window.box);assert((await calc()).port.along<0);
+ await p.click('#portEdit');await p.check('#portConfirm');await click('#portApply');assert.equal((await calc()).window.mode,'user');assert.equal((await calc()).port.along,.2);
+ await p.click('#portEdit');await click('#portRemove');assert(!await p.isVisible('#portResult'));assert(!(await calc()).window);
+ await p.setInputFiles('#pair',[file('demo.epru'),file('接口开孔/esp-J1.dxf')]);await wait();await portReady();assert.deepEqual((await calc()).window,initial.window);assert.equal(JSON.parse(await dl('report')).previewOnly.wallHeight,10);
+ await p.click('#tour');await p.waitForSelector('#guide:visible');await p.click('[data-board="1"]');await p.waitForFunction(()=>example.id==='fan'&&state);await p.click('#portOpen');await click('#portApply');await portReady();const fan=await calc();
+ assert.equal(fan.window.source,'pads');assert.equal(fan.port.reach,1.3125);assert.equal(fan.id,'area');
+ await p.click('#changePCB');await p.setInputFiles('#newPCB',{name:'bad.epcb2',mimeType:'application/octet-stream',buffer:Buffer.from('broken')});
+ await p.waitForFunction(()=>document.getElementById('revisionError').textContent.includes('原工程已保留'));assert.deepEqual(await calc(),fan);
+ const choose=async (id,src)=>{const [c]=await Promise.all([p.waitForEvent('filechooser'),p.click(id)]);await c.setFiles(src)};
+ await choose('#revisionFile',file('接口开孔/Fan-J1-shift-2mm-仅机械测试.epcb2'));await p.waitForSelector('#changeBar:visible');await portReady();
+ const revised=await calc();assert.deepEqual(revised.window,fan.window);assert.equal(revised.port.du,2);assert.equal(revised.port.along,-1.8);assert(!revised.pass);assert.equal(revised.id,'base');assert(await p.isDisabled('#download'));await show('revision-risk');
+ await click('#portAlign');const fixed=await calc();assert.equal(fixed.port.du,0);assert.equal(fixed.port.along,.2);assert(fixed.pass);assert.equal(fixed.initial.along,-1.8);
+ const r=JSON.parse(await dl('report'));assert.equal(r.revision.initialResults.port.du,2);assert.equal(r.revision.priorResults.port.du,0);assert.equal(r.revision.fixedWindow.box[0]+2,r.window.box[0]);await show('revision-fixed');
+ assert(!await p.isDisabled('#download'));assert.deepEqual(D.read((await dl('download')).toString()).port,fixed.window);
+ await click('#goBack');assert.deepEqual(await calc(),fan);assert(!await p.isVisible('#changeBar'));
+ await p.click('#portEdit');await p.check('#portConfirm');await click('#portKeep');assert.equal((await calc()).window.mode,'user');
+ await p.click('#changePCB');await choose('#revisionFile',file('接口开孔/Fan-J1-shift-2mm-仅机械测试.epcb2'));await p.waitForSelector('#changeBar:visible');await click('#portAlign');
+ assert.equal((await calc()).port.ok,null);assert(await p.isDisabled('#orig'));assert(await p.isDisabled('#download'));
+ await p.click('#portEdit');assert(!await p.isChecked('#portConfirm'));assert(await p.isDisabled('#portKeep'));await p.check('#portConfirm');await click('#portKeep');assert((await calc()).pass);assert(!await p.isDisabled('#orig'));
+ const fromUser=await dl('download');
+ await click('#goBack');assert.equal((await calc()).window.mode,'user');
+ await p.setInputFiles('#pair',[{name:'Fan.epcb2',mimeType:'application/octet-stream',buffer:fs.readFileSync(file('Fan.epcb2'))},{name:'Reviewed.dxf',mimeType:'application/dxf',buffer:fromUser}]);await wait();assert(await p.isDisabled('#orig'));assert(await p.isDisabled('#download'));
+ await p.click('#portEdit');assert(!await p.isChecked('#portConfirm'));await p.check('#portConfirm');await click('#portApply');assert.equal((await calc()).port.ok,true);
+ console.log(channel,'window workflow, retained DXF, report, invalid file, shifted PCB, realignment, undo and narrow screens OK');
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'fb-project-')),dir=path.join(temp,'pcb');fs.mkdirSync(dir);
+ fs.writeFileSync(path.join(temp,'Index.eprj3'),'{}');fs.writeFileSync(path.join(dir,'Top.epcb2'),read('../samples/SMD.epcb2'));fs.copyFileSync(file('Fan.epcb2'),path.join(dir,'Fan.epcb2'));
+ const pick=async name=>{await p.waitForSelector('#fbChoose:visible');const names=await p.locator('#fbPickBoard option').allTextContents();assert.equal(names.length,2);const i=names.findIndex(a=>a.endsWith(name));assert(i>=0);await p.selectOption('#fbPickBoard',{index:i});await p.click('#fbChoose button[value=ok]')};
+ await p.click('#newDraft');await choose('#pickDraftDir',temp);await pick('Top.epcb2');await p.waitForSelector('#draftParams:visible');await p.fill('#draftRef','D1');await click('#makeDraft');
+ assert(await p.isVisible('#emptyRow'));assert(!await p.isChecked('#emptyOK'));assert(!await p.evaluate(()=>state.candidates.some(c=>c.pass)));
+ await p.check('#emptyOK');await wait();assert.match(await p.innerText('#compare'),/不适用/);await p.click('[data-choice=area]');assert(!await p.isDisabled('#download'));
+ const single=JSON.parse(await dl('report'));assert(single.conditions.confirmTopOnly);assert.equal(single.source.document.hashScope,'selected-pcb');assert.equal(single.source.boardSHA256,sha(read('../samples/SMD.epcb2')));await screenshot('top-only');
+ await p.click('#portOpen');assert.equal(await p.inputValue('#port-w'),'');assert(await p.isDisabled('#portApply'));await p.click('#portTrial');await click('#portApply');const draftPort=await calc();
+ await p.click('#editDraft');await p.fill('#draft-clearance','0.8');await click('#makeDraft');assert.deepEqual((await calc()).window,draftPort.window);assert(!await p.isChecked('#emptyOK'));
+ await p.click('#load');await choose('#pickPairDir',temp);await p.setInputFiles('#casePick',file('Fan-straight.dxf'));await p.click('#startImport');await pick('Fan.epcb2');await wait();assert.equal(await p.inputValue('#ref'),'RV1');assert(!await p.isVisible('#emptyRow'));
+ if(process.env.FB_PROJECT){
+  await p.click('#load');await choose('#pickPairDir',process.env.FB_PROJECT);await p.setInputFiles('#casePick',file('Fan-straight.dxf'));await click('#startImport');assert.match(await p.innerText('#meta'),/eprj3/);assert.match((await p.evaluate(()=>example.document.entry)),/PCB1.epcb2/i);
+  await p.click('#newDraft');await choose('#pickDraftDir',process.env.FB_PROJECT);await p.waitForSelector('#draftParams:visible');assert.match(await p.innerText('#draftStatus'),/eprj3/);await p.click('#closeDraft');
+ }
+ console.log(channel,'folder import and multi-board selection, single-layer confirmation, retained opening on draft edit OK');
+};

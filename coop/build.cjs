@@ -1,8 +1,8 @@
 'use strict';
 const {read,sha,examples,historical,cfg}=require('./fixtures.cjs'),fs=require('node:fs'),path=require('node:path');
-const lib=['outline','pour-geometry','copper','formats','pro-project','bundle','dxf-base','case-dxf','case-mate','case-task'].map(name=>read('../'+name+'.js')).concat(read('engine.js'),read('check.js'),read('draft.js'),read('raster.js'),read('structure.js'),read('section.js')).join('\n');
-const data={cfg,archive:historical.map(({src,shellFile,history})=>({src,shellFile,history:history.map(({id,vendor,raw})=>({id,vendor,raw}))})),examples:examples.map(e=>({...e,pcb:Object.fromEntries(['outline','mounting','lines','vias','mountingRefs','thickness','omitted','format','cutouts','pads'].map(k=>[k,e.pcb[k]])),history:e.history.map(({id,vendor,raw})=>({id,vendor,raw}))}))};
-const replace={STYLE:read('style.css'),LIBS:lib,APP:[read('app.js'),read('draft-ui.js'),read('guide.js')].join('\n'),BRAND:read('brand.svg').trim(),DATA:JSON.stringify(data).replaceAll('<','\\u003c')};
+const lib=['outline','pour-geometry','copper','formats','pro-project','bundle','dxf-base','case-dxf','case-mate','case-task'].map(name=>read('../'+name+'.js')).concat(read('engine.js'),read('ports.js'),read('check.js'),read('draft.js'),read('raster.js'),read('structure.js'),read('section.js')).join('\n');
+const data={cfg,archive:historical.map(({src,shellFile,history})=>({src,shellFile,history:history.map(({id,vendor,raw})=>({id,vendor,raw}))})),examples:examples.map(e=>({...e,pcb:Object.fromEntries(['outline','mounting','lines','vias','mountingRefs','thickness','omitted','format','cutouts','pads','skipped','layers','pours','filled'].map(k=>[k,e.pcb[k]])),history:e.history.map(({id,vendor,raw})=>({id,vendor,raw}))}))};
+const replace={STYLE:read('style.css'),LIBS:lib,APP:[read('app.js'),read('draft-ui.js'),read('ports-ui.js'),read('guide.js')].join('\n'),BRAND:read('brand.svg').trim(),DATA:JSON.stringify(data).replaceAll('<','\\u003c')};
 const html=read('index.html').replace(/__(STYLE|LIBS|APP|BRAND|DATA)__/g,(_,k)=>replace[k]).replaceAll('\r\n','\n');
 const out=path.resolve(process.argv[2]||path.join(__dirname,'dist'));
 fs.mkdirSync(out,{recursive:true});const name='Far-Bridge-'+cfg.version+'.html';fs.writeFileSync(path.join(out,name),html);
@@ -32,6 +32,34 @@ for(const e of examples){
  }
 }
 write('复核样例/预设复测.json',{version:cfg.version,source:'本机复算。历史项仅含 2.0.0 归档，不计为新模型实测。',trials});
+const {demo,shiftedFan}=require('./port-fixtures.cjs');
+for(const e of examples){
+ const x=demo(e),p=x.candidates[0];assert(p.pass);assert.deepEqual(x.reread(p.dxf).r,p.r);
+ const file=`接口开孔/${e.id}-J1.dxf`;
+ write(file,p.dxf);
+ const proof={version:cfg.version,unit:'mm',source:'演示假设，未使用实测尺寸。仅复核局部直插包络。',board:e.boardFile,boardSHA256:e.hash,case:e.shellFile,caseSHA256:sha(e.src),file,dxfSHA256:sha(p.dxf),conditions:x.opts,selected:p.id,results:p.r,reread:true};
+ if(e.id==='fan'){
+  const {data,pcb,pads}=shiftedFan(),fixture='接口开孔/Fan-J1-shift-2mm-仅机械测试.epcb2';
+  const opts={inset:0,net:x.opts.net,minWall:x.opts.minWall,ref:e.ref};
+  const calc=(v)=>require('./check').run(pcb,p.dxf,v,cfg.strategies).baseline;
+  const before=calc(opts),after=calc({...opts,port:require('./ports').align(pcb,x.s,x.s.port)});
+  assert(!before.pass&&before.r.port.du===2&&before.r.port.along===-1.8&&after.pass);
+  proof.revision={fixture,sha256:sha(data),pads,notice:'只平移 J1 焊盘，走线未改。模拟改版，严禁投产。',before:before.r.port,after:after.r.port};
+  write(fixture,data);
+ }
+ write(`接口开孔/${e.id}-J1-复核.json`,proof);
+}
+write('接口开孔/如何复现.txt',`用两块板验证同一个窗口 · ${cfg.version}
+
+1. 打开 HTML，选 FB-02C 异形板 → 试试接口开孔 → 生成开孔并复核。保持「多留支撑面」。
+2. 选择「换新版 PCB 复查」，打开本目录下的 Fan-J1-shift-2mm-仅机械测试.epcb2。
+3. 当前图纸里的窗口保持原位。观察 J1 轴心向 +X 偏移 2 mm，横向最坏净距成为 −1.800 mm。此时不能导出合格候选图。
+4. 选「重新对齐开孔」，横向最坏净距恢复到 0.200 mm。查看对比报告中的 revision.initialResults 和当前方案。点「返回换板前」可恢复原工程。
+
+也可在「检查我的工程」中选择包根目录的 Fan.epcb2 和本目录的 fan-J1.dxf。两份文件已包含内移结果，内移量保持 0，最小壁厚设为 1，支撑位号为 RV1。另一组是 demo.epru 与 esp-J1.dxf。
+
+警告：改版文件是合成的机械测试副本。只将 J1 的十个焊盘中心沿 +X 平移 2 mm，未更新电气走线。严禁生产。插头、支撑高度、侧壁、偏差等为演示假设。
+`);
 write('先读我.txt',`Far Bridge ${cfg.version}  |  板壳协同 · 离线体验
 
 解压后双击 ${name}，用 Edge 或 Chrome 打开。只体验演示也可以单独复制这份 HTML，无需联网、安装或注册。
@@ -41,17 +69,22 @@ write('先读我.txt',`Far Bridge ${cfg.version}  |  板壳协同 · 离线体�
 第三步切到「只看底壳」，点图下的「修改前」和「多留支撑面」，观察支撑筋给哪些位置让了路。橙色直柱定位，四角的绿色小台托板，中间的筋支撑按键或旋钮。四个小台也参与避让检查。选「支撑筋」可以对照走线与过孔。
 拖动 3D 模型可旋转，滚轮缩放，Shift 拖动平移，双击复位。键盘方向键、加减号和 Home 也可操作。
 
+接口对位
+在示例板旁点「试试接口开孔」和「生成开孔并复核」。先点「试一下错开 2 mm」，再点「重新对齐开孔」。蓝色代表插头名义包络，橙色表示相交部分。最坏净距还计入偏差。只检查一个顶面基准对应的侧壁矩形开孔和直插所需深度。演示假设不来自厂商或实测。自有工程请核对图纸或实测数据、朝向、轴心和基准。点「只复核原窗口」保持尺寸与位置，点「重算窗口并复核」按输入值重新开孔。FB_PORT 侧视图里的闭合矩形和参数文字均须保留。
+换板前选好一份方案，点「换新版 PCB 复查」读取新板并按现有底壳复算。包内「接口开孔」文件夹提供复现步骤和模拟改版板图，走线未随焊盘移动，严禁投产。
+
 查看装配剖面与限位
 直柱用于定位，支撑台和支撑筋单独托板。「装配剖面」可试算孔柱中心偏移。「板厚与限位」中可拖动滑块试算不同板厚。到分界值时同时显示两组结果。滑块不修改图纸、复核要求或报告。
 
 试自己的工程
-右上角点「检查我的工程」。同时或分开选择 PCB 和配套的毫米制底壳 DXF。底壳需包含约定的 FB_* 图层。只有 PCB 可点「从 PCB 设计底壳」，选择工程或内置板，确认孔位、支撑位号、每侧余量、壁厚与公差，然后生成并检查。尺寸均为设计假设。四角台可选，每个 2 × 2 mm，中心由孔沿 X 向板内移 3.5 mm。请核对底面器件和承力位置。开启四角台后，图层 FB_RULE 的 FIX_FEET=1 会随图纸保存，重新打开时用孔位校验四个台面。单根圆柱不能单独防转，防转及紧固结构需另行设计。初稿可再编辑，候选图仅在五项通过后开放下载。
+遇到 .eprj3 索引请点「打开工程文件夹」，选择含这个索引和 pcb 子目录的工程根目录。多块板时要再选板。确认只有顶层且无过孔或漏读时，可核对原图并勾选空底面确认。支撑、板边和孔槽照常检查。
+右上角点「检查我的工程」。同时或分开选择 PCB 和配套的毫米制底壳 DXF。底壳需包含约定的 FB_* 图层。只有 PCB 可点「从 PCB 设计底壳」，选择工程或内置板，确认孔位、支撑位号、每侧余量、壁厚与公差，然后生成并检查。尺寸均为设计假设。四角台可选，每个 2 × 2 mm，中心由孔沿 X 向板内移 3.5 mm。请核对底面器件和承力位置。开启四角台后，图层 FB_RULE 的 FIX_FEET=1 会随图纸保存，重新打开时用孔位校验四个台面。单根圆柱不能单独防转，防转及紧固结构需另行设计。初稿可再编辑，候选图须通过全部五项基础检查，启用接口时还须通过第六项。
 包里两组原件分别为 demo.epru + ESP-straight.dxf 和 Fan.epcb2 + Fan-straight.dxf。外部文件从图纸原值开始。要复现「复核样例」内的四份图纸，依次填写 0.20、0.18 和 1.00 mm。风扇板额外支撑位号为 RV1，ESP32 留空。已内移的候选图重新打开时，内移量填 0，避免重复缩小。
 
 怎么看结果
 「多留支撑面」为 area，「多留净距」为 gap。仅导出通过检查的候选参考层，保留工程原图。请同时保存报告，其中包含壁厚下限与额外支撑位号。ESP32 演示最后一步壁厚下限为 1.50 mm，异形板为 1.80 mm。
-3D 的底板厚度、支撑高度、侧壁高度、柱顶高度为可改的演示假设。分解距离仅供观察。只复核已读几何和局部剖面。未核算整机碰撞、开窗、强度、热性能或加工，请勿直接投产。
+3D 的高度预设为演示假设。启用开孔时，支撑高度与侧壁高度取自接口参数，两者参与开孔检查。分解距离仅供观察。只复核已读几何和局部剖面。未核算整机碰撞、接口实体、线缆、强度、热性能或加工，请勿直接投产。
 两套底壳均为演示设计。ESP32 略过 18 项未支持图元，RV1 取三个顶层焊盘中心外接框的中点作为假定支撑位置。台肩特例需从「检查我的工程」单独打开。旧图有台肩圆角，七家历史答复来自 2.0.0，未新增厂商实测。
 `.replace(/\r?\n/g,'\r\n'));
 fs.writeFileSync(path.join(out,'SHA256.txt'),manifest.sort().map(n=>sha(fs.readFileSync(path.join(out,n)))+'  '+n+'\n').join(''));
-console.log(`${manifest.length} verified files, ${trials.length} presets, ${trials.reduce((n,t)=>n+t.reread,0)} DXF round trips`);
+console.log(`${manifest.length} verified files, ${trials.length} presets, ${trials.reduce((n,t)=>n+t.reread,0)} standard DXF round trips, 2 window round trips, 1 shifted fixture`);

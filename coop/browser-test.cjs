@@ -143,6 +143,7 @@ async function test(channel){
   await p.setInputFiles('#pair',[file('ESP-straight.dxf')]);await p.waitForSelector('#alert:visible');assert(!await p.isVisible('#results'));assert(await p.isDisabled('#download'));
   await click('[data-board="0"]');assert.equal(await p.inputValue('#ref'),'');await p.setViewportSize({width:390,height:865});assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if(process.env.FB_SCREEN){await p.screenshot({path:path.join(process.env.FB_SCREEN,channel+'-mobile.png'),fullPage:true});await p.setViewportSize({width:1340,height:1000});await p.screenshot({path:path.join(process.env.FB_SCREEN,channel+'-wide.png'),fullPage:true})}
+  await require('./browser-ports.cjs')({p,click,wait,dl,upload,noOverflow,screenshot,frame,file,channel});
   assert.deepEqual(errors,[]);console.log(channel,z.version(),n,'candidate downloads OK. No page errors');
  }finally{await Promise.race([z.close(),new Promise(resolve=>setTimeout(resolve,1500))])}
 }

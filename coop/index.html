@@ -6,7 +6,7 @@
 <section class="card" id="draftPane" hidden>
  <div class="row"><h2>从 PCB 设计底壳</h2><button class="quiet" id="closeDraft">收起</button></div>
  <p>读入板框、安装孔和板厚。底壳尺寸由你决定。也可以先用一块示例板试试。</p>
- <div class="row" id="draftChoose"><input id="draftFile" aria-label="选择一份 PCB 工程" type="file" accept=".epcb2,.epru,.epro2,.kicad_pcb"><div class="group"><button data-seed="0">试用 ESP32-S3</button><button data-seed="1">试用 FB-02C</button></div></div>
+ <div class="row" id="draftChoose"><input hidden type="file" id="draftDir" webkitdirectory multiple><button id="pickDraftDir">打开工程文件夹</button><input id="draftFile" aria-label="选择一份 PCB 工程" type="file" accept=".epcb2,.epru,.epro2,.kicad_pcb"><div class="group"><button data-seed="0">试用 ESP32-S3</button><button data-seed="1">试用 FB-02C</button></div></div>
  <p id="draftStatus" role="status"></p>
  <div id="draftParams" hidden>
   <h2>① 设定底壳尺寸 <small>单位 mm</small></h2><div class="draftGrid" id="draftSimple"></div>
@@ -21,15 +21,17 @@
 <section class="card" id="importer" hidden>
  <div class="row"><h2>准备一对图纸</h2><button class="quiet" id="closeImport">收起</button></div>
  <p>按住 Ctrl 同时选两份文件，也可以分开选。工程含多块 PCB 时会再让你选板。文件只在这台设备上计算。</p>
- <div class="pickers"><label>① PCB 工程<small>.epro2 / .epru / .epcb2 / .kicad_pcb</small><input type="file" id="pcbPick" accept=".epcb2,.epru,.epro2,.kicad_pcb"></label>
+ <p>文件夹工程请选含 .eprj3 和 pcb 子目录的根目录。单独的 .eprj3 只保存索引。</p><p id="dirNote" role="status"></p><div class="pickers"><label>① PCB 工程<small>.epro2 / .epru / .epcb2 / .kicad_pcb</small><input type="file" id="pcbPick" accept=".epcb2,.epru,.epro2,.kicad_pcb"></label>
  <label>② 底壳图纸<small>毫米制文本 DXF，需含约定的 FB_* 图层</small><input type="file" id="casePick" accept=".dxf"></label></div>
- <div class="row"><div class="row"><button id="both" class="primary">同时选择两份文件</button><button id="startImport" disabled>检查已选文件</button></div><button id="template">下载底壳示例 DXF</button></div>
+ <div class="row"><div class="row"><button id="both" class="primary">同时选择两份文件</button><button id="startImport" disabled>检查已选文件</button></div><button id="pickPairDir">打开工程文件夹</button><input hidden type="file" id="pairDir" webkitdirectory multiple><button id="template">下载底壳示例 DXF</button></div>
  <input type="file" hidden multiple id="pair" accept=".epcb2,.epru,.epro2,.kicad_pcb,.dxf">
  <button class="quiet" id="switchDraft">只有 PCB？先生成底壳初稿 →</button>
- <details><summary>图层约定与旧版台肩特例</summary><div class="content"><p>外壳尺寸由你指定。演示数据没有实物验证。</p><p>在模型空间用毫米绘制 FB_OUTER 外壁和 FB_CAVITY 内腔，使用直线与四分之一圆弧。用 FB_DATUM 点对齐 PCB 外接框左下角，保持相同方向。</p><p>在 FB_PIN 画定位柱圆，FB_RIB 画闭合矩形支撑面。按示例补上 FB_SEAT 落座线、FB_ROOT 穿过落座高度的竖直线（直柱）或四分之一圆弧（台肩特例）、FB_STOP 限位线和 FB_RULE 公差文字。需要两组限位时同时补 FB_STOP2 与 SPLIT。FB_RULE 中的 FIX_FEET=1 表示保留本工具生成的四角支撑台。</p>
+ <details><summary>图层约定与旧版台肩特例</summary><div class="content"><p>外壳尺寸由你指定。演示数据没有实物验证。</p><p>在模型空间用毫米绘制 FB_OUTER 外壁和 FB_CAVITY 内腔，使用直线与四分之一圆弧。用 FB_DATUM 点对齐 PCB 外接框左下角，保持相同方向。</p><p>在 FB_PIN 画定位柱圆，FB_RIB 画闭合矩形支撑面。按示例补上 FB_SEAT 落座线、FB_ROOT 穿过落座高度的竖直线（直柱）或四分之一圆弧（台肩特例）、FB_STOP 限位线和 FB_RULE 公差文字。需要两组限位时同时补 FB_STOP2 与 SPLIT。FB_PORT 中的矩形是侧壁开孔，需保留同层 FBP1 参数文字与 HAS_PORT=1 标记。FB_RULE 中的 FIX_FEET=1 表示保留本工具生成的四角支撑台。</p>
  <p>旧图的台肩圆角紧邻孔口，仅用于复查这种特殊结构。七家历史答案只对应 ESP32 原图。</p><button data-archive="0">ESP32 台肩特例与历史复算</button> <button data-archive="1">FB-02C 台肩特例</button></div></details>
 </section>
-<div class="row section" id="toolbar"><div class="row"><small>试用示例</small><div class="group" id="boards"><button data-board="0">ESP32-S3</button><button data-board="1">FB-02C 异形板</button></div></div><small id="meta"></small></div>
+<div class="row section" id="toolbar"><div class="row"><small>试用示例</small><div class="group" id="boards"><button data-board="0">ESP32-S3</button><button data-board="1">FB-02C 异形板</button></div><button id="portOpen" disabled>试试接口开孔</button><button class="quiet" id="changePCB" disabled>换新版 PCB 复查</button></div><small id="meta"></small></div>
+<input type="file" id="newPCB" hidden accept=".epcb2,.epru,.epro2,.kicad_pcb"><input type="file" id="newDir" hidden webkitdirectory multiple>
+<div class="row" id="changeBar" hidden><span id="changeNote" role="status"></span><button id="goBack">返回换板前</button></div>
 <div id="alert" role="alert" hidden></div>
 <div class="workspace" id="workbench">
  <aside class="card" id="guide" hidden>
@@ -44,6 +46,7 @@
  <div class="field"><label for="minWall">最小壁厚</label><input type="number" id="minWall" min="0" max="100" step="0.01"></div>
  <details id="supportOptions"><summary>指定额外支撑点（可选）</summary><div class="field" id="refRow"><label for="ref">额外支撑位号</label><input id="ref" type="text" maxlength="36" placeholder="可选"></div>
  <p id="sourceNote"></p></details>
+ <label id="emptyRow" hidden><input type="checkbox" id="emptyOK"> 我已核对原图，确认没有底层走线和过孔<small>仅对这份板图有效。两项净距记作不适用，仍检查支撑位置。</small></label>
  <div id="modes" class="modes"><button data-mode="0">图纸原值</button><button data-mode="1">收紧净距</button><button data-mode="2">提高壁厚</button><button data-mode="3">空间不足</button></div>
  <p class="hint" id="hint"></p><details id="terms"><summary>这三个数怎么填？</summary><div class="content"><p>每侧内壁内移量填 0 可保留现有内腔。填 0.20，内腔长宽就各缩小 0.40 mm。</p><p>支撑筋和四角支撑台的最小净距是接触面到已读底层走线或过孔边缘要留的距离，默认取 DXF 的 RIB_MIN。</p><p>最小壁厚按你的壳体设计要求填写。填 0 只检查内外轮廓是否分开，不代表满足加工要求。</p></div></details><p id="advice" aria-live="polite"></p><button id="suggest" class="quiet" hidden></button>
  </aside>
@@ -66,15 +69,19 @@
   </div>
  </section>
  <section id="solid" hidden>
-  <div class="row tools"><div class="group"><button data-pose="join">装配</button><button data-pose="split">分解</button><button data-pose="case">只看底壳</button></div><div class="row"><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="wallToggle">隐藏侧壁</button><button id="home">复位</button></div></div>
+  <div class="row tools"><div class="group"><button data-pose="join">装配</button><button data-pose="split">分解</button><button data-pose="case">只看底壳</button></div><div class="row"><button id="portFace" hidden>正视开孔</button><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="wallToggle">隐藏侧壁</button><button id="home">复位</button></div></div>
   <canvas tabindex="0" id="model" aria-label="板壳结构示意。拖动或方向键旋转，滚轮或加减号缩放，按住 Shift 拖动平移，双击复位。"></canvas>
   <small id="modelHint">拖动旋转 · 滚轮缩放 · Shift 拖动平移 · 双击复位</small>
-  <details id="heights"><summary id="zLabel">高度假设</summary><div class="content"><p>PCB 厚度取自板图。底壳轮廓、定位柱剖面与位置、支撑面来自当前图纸。下列高度未在图纸中定义，单位 mm。仅改变示意图，不改变五项检查或 DXF。</p>
+  <details id="heights"><summary id="zLabel">高度假设</summary><div class="content"><p>PCB 厚度取自板图。底壳轮廓、定位柱剖面与位置、支撑面来自当前图纸。单位 mm。可编辑项只影响示意图。启用开孔时，支撑高度与侧壁高度由开孔设置决定。</p>
   <div id="zFields"></div><button id="defaultZ">恢复演示高度</button></div></details>
  </section>
  <div class="legend" id="legend"><span>PCB</span><span>底壳</span><span id="ribLegend">支撑筋</span><span id="copperLegend">底层走线与过孔</span></div><p id="caption"></p>
  <div class="choices" id="quick"></div></section>
 </div>
+<section id="portResult" class="card" hidden>
+ <div class="row"><h2 id="portTitle"></h2><div class="row"><button id="portEdit" class="quiet">编辑参数</button><button id="portOffset">试一下错开 2 mm</button><button id="portAlign">重新对齐开孔</button></div></div>
+ <div class="portSplit"><div id="portChart"></div><div><b id="portStatus" role="status"></b><p id="portDiff"></p><div id="portFacts"></div><p id="portHelp" class="fail"></p><p id="portOrigin"></p></div></div>
+</section>
 <section id="results" hidden>
  <button id="more" class="quiet" aria-controls="detailsArea" aria-expanded="false">展开完整复核结果</button>
  <div id="detailsArea">
@@ -88,10 +95,22 @@
  <p>同时选择一块嘉立创 PCB（.epro2、.epru、.epcb2）或 KiCad 板图和一张毫米制底壳参考 DXF。工程有多块板时先选板。底壳需沿用示例的 FB_* 图层、直线与圆弧圆角矩形外壁、矩形或圆角矩形内腔、定位柱、支撑面、剖面和公差。板框外接框左下角对齐 FB_DATUM，不自动旋转。</p>
  <p>外壳平面最薄处按内外圆角矩形的支撑函数之差计算。内圆角向下搜索，网格 0.01 mm。两种方案分别额外留 0.01 和 0.06 mm，按铜线及过孔扩展包围框切除整段支撑面。切口向外取整至 0.001 mm。保留比例按原始接触面面积计算。</p>
  <p>直柱只检查名义单边净距。仅对明确给出台肩圆角的图纸，按全部定位柱所需下沉量的最大值向上取整至 0.001 mm。限位优先共用一种净高，无法满足时尝试以名义板厚分组，两组均核算分界厚度。未找到候选只代表本次搜索范围。板框临界区待核，显示数值取整不改变判定。</p>
- <p>按顶面 SW 数字位号原点检查支撑。可选位号使用顶层焊盘中心外接框的中心作为额外支撑点，需设计者确认。未识别支撑点、底层直线或过孔时暂停判定。壁厚下限和额外位号仅保存在报告中，独立重开时需重新指定。候选 DXF 仅重建约定参考层，请保留原图。</p>
- <p>仅供局部装配设计参考。未验证焊点、器件、铺铜、开窗、整机碰撞、加工、强度、热性能或实物装配。不可直接投产。</p></div></details>
+ <p>按顶面 SW 数字位号原点检查支撑。可选位号使用顶层焊盘中心外接框的中心作为额外支撑点，需设计者确认。未识别支撑点、底层直线或过孔时暂停判定。仅当读取结果只有顶层、未发现漏读且本人确认原图时，空的底层走线和过孔项可记为不适用。壁厚下限和额外位号仅保存在报告中，独立重开时需重新指定。候选 DXF 仅重建约定参考层，请保留原图。</p>
+ <p>仅供局部装配设计参考。开孔仅核对单个侧壁矩形与直插包络。未验证焊点、器件实体、铺铜、整机碰撞、加工、强度、热性能或实物装配。不可直接投产。</p></div></details>
 </div></section>
 <footer>Far Bridge · 遥远的桥　 /　离线开发版　 ·　所有计算留在本机</footer>
 </main>
+<dialog id="portDialog" aria-labelledby="portHead">
+ <div class="row"><h2 id="portHead">侧壁接口开孔</h2><button class="quiet" id="portCancel">取消</button></div>
+ <p>先选接口和插入面，再填需要穿过侧壁的插头尺寸。坐标来自 PCB，机械尺寸请查图纸或实测。单位 mm。</p>
+ <div class="portGrid"><label>接口位号<select id="portRef"></select></label><label>开孔侧壁<select id="portSide"></select></label></div>
+ <p id="portAnchor"></p><div id="portMain" class="portGrid"></div>
+ <details id="portMore"><summary>插入深度、位置偏差与壳体高度</summary><div class="portGrid" id="portExtra"></div>
+ <p>轴高自 PCB 顶面起算。端面距离从基准向所选侧壁量，允许内缩指插头能伸进壳体外表面的最大距离。沿边修正向 +X 或 +Y 为正。支撑面与侧壁高度从底壳内底面起算。</p>
+ <p>改动下方两项会挪动窗口，板子保持不动。设为 0 可按当前插接轴心布置。</p><div class="portGrid"><label class="field">开孔沿边偏移<input type="number" step="any" id="portU"></label><label class="field">开孔竖向偏移<input type="number" step="any" id="portZ"></label></div></details>
+ <div class="row"><button id="portTrial">填入演示假设</button><label><input id="portConfirm" type="checkbox"> 我已核对方向、基准和全部尺寸</label></div>
+ <p id="portPreview" role="status"></p><div class="row"><button class="quiet" id="portRemove">移除开孔</button><button id="portKeep">只复核原窗口</button><button class="primary" id="portApply">生成开孔并复核</button></div>
+</dialog>
+<dialog id="revisionDialog" aria-labelledby="revisionHead"><div class="row"><h2 id="revisionHead">换新版 PCB 复查</h2><button class="quiet" id="cancelChange">取消</button></div><p id="revisionHint"></p><p>保留板框左下角基准、开孔、定位柱和支撑面。请选方向一致的新板。换板后需重新确认空底面。</p><div class="row"><button class="primary" id="revisionFile">选择新版板图</button><button id="revisionDir">打开工程文件夹</button></div><p id="revisionError" role="alert"></p></dialog>
 <dialog id="fbChoose"><form method="dialog"><h2>选择板图</h2><select id="fbPickBoard" aria-label="板图"></select><button value="cancel">取消</button> <button value="ok" class="primary">确定</button></form></dialog>
 <script>__LIBS__</script><script>const DATA=__DATA__;</script><script>__APP__</script></body></html>

@@ -3,7 +3,19 @@ const fbCaseCAD=(()=>{
  const C=typeof module==='undefined'?contour:require('./outline').contour;
  const base=typeof module==='undefined'?fbDxfBase:require('./dxf-base');
  const need=(ok,msg)=>{if(!ok)throw Error(msg)},near=(a,b)=>Math.abs(a-b)<1e-6,round=x=>+x.toFixed(8),num=x=>{need(typeof x==='string'&&/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(x)&&Number.isFinite(+x)&&Math.abs(+x)<1e5,'DXF 存在无效数值或超范围尺寸');return +x};
- const fields=['EDGE_MIN','RIB_MIN','PCB_TOL','STOP_TOL','GAP_MIN','GAP_MAX','SPLIT','FIX_FEET'];
+ // FB_PORT contains one side view in local (X or Y, Z) coordinates. The
+ // rectangle is authoritative, even when independently moved in CAD.
+ const portFields=['w','h','shift','axis','face','depth','gap','tol','web','seat','wall'];
+ function portTag(a){
+  need(a&&typeof a.ref==='string'&&/^[A-Za-z][A-Za-z0-9_.-]{0,31}$/.test(a.ref)&&['origin','pads'].includes(a.source)&&['B','T','L','R'].includes(a.side)&&['trial','user'].includes(a.mode),'接口位号、基准、侧面或尺寸来源无效');
+  for(const k of portFields){
+   const min=['shift','axis'].includes(k)?-200:['w','h','web','seat','wall'].includes(k)?.01:0;
+   need(Number.isFinite(a[k])&&a[k]===round(a[k])&&a[k]>=min&&a[k]<=200,`开孔尺寸 ${k} 超出范围`);
+  }
+  need(a.seat<a.wall,'支撑高度必须低于侧壁高度');
+  return ['FBP1',a.ref,a.source,a.side,a.mode,...portFields.map(k=>a[k])].join('|');
+ }
+ const fields=['EDGE_MIN','RIB_MIN','PCB_TOL','STOP_TOL','GAP_MIN','GAP_MAX','SPLIT','FIX_FEET','HAS_PORT'];
  function read(raw){
   need(typeof raw==='string'&&raw.length<6e6&&!raw.includes('\0'),'只读小于 6 MB 的 ASCII DXF');
   const a=raw.replace(/^\uFEFF/,'').trimEnd().split(/\r?\n/).map(x=>x.trim());
@@ -15,7 +27,7 @@ const fbCaseCAD=(()=>{
    if(type==='SECTION'){section=val(2);if(section==='ENTITIES')sections++;continue}if(type==='ENDSEC'){section='';continue}
    if(section!=='ENTITIES')continue;const layer=val(8)?.toUpperCase()||'';
    if(!layer.startsWith('FB_')||layer==='FB_NOTE')continue;
-   const name=layer.slice(3);need(['CAVITY','DATUM','PIN','RIB','ROOT','SEAT','STOP','STOP2','RULE','OUTER'].includes(name),'未知装配图层 '+layer+'，请核实图层名');
+   const name=layer.slice(3);need(['CAVITY','DATUM','PIN','RIB','ROOT','SEAT','STOP','STOP2','RULE','OUTER','PORT'].includes(name),'未知装配图层 '+layer+'，请核实图层名');
    const n=k=>{need(data.filter(d=>d[0]===String(k)).length===1,layer+' 缺少或重复组码 '+k);return num(val(k))};
    for(let [k,v] of data){if(['30','31','38','39','67','210','220'].includes(k))need(num(v)===0,layer+' 必须在模型空间 XY 平面');if(k==='230')need(num(v)===1,'不支持翻转的 DXF 坐标系')}
    const all=groups[name]??=[];need(all.length<512,'单个装配层图元过多');all.push({type,data,val,n,xy:()=>[n(10),n(20)],id:val(5)||null});
@@ -48,7 +60,18 @@ const fbCaseCAD=(()=>{
   const rules={};for(const rule of list('RULE')){need(rule.type==='TEXT','FB_RULE 只读取单行文字');const kv=(rule.val(1)||'').split('=').map(s=>s.trim());let [k,v]=kv;need(kv.length===2&&fields.includes(k)&&!(k in rules),'未知或重复要求 '+k);rules[k]=num(v);need(rules[k]>=0,'规则不得为负值')}
   need(rules.FIX_FEET==null||rules.FIX_FEET===1,'FIX_FEET 仅接受 1，表示锁定四角支撑台');
   need(!(rules.GAP_MIN>rules.GAP_MAX),'间隙上下限颠倒');need([stop,stop2].every(v=>v===null||v>0),'限位净高必须为正');
-  return {points,bounds,curved,radius,outer,exterior,datum,pins,ribs,seat,fillet,relief,stop,stop2,hasSecond:limit2!==null,rules,entities:Object.fromEntries(Object.entries(groups).map(([k,v])=>['FB_'+k,v.map(d=>d.id)]))};
+  let port;
+  if(list('PORT').length||rules.HAS_PORT!=null){
+   const data=list('PORT').find(q=>q.type==='TEXT'),rect=list('PORT').find(q=>q.type==='LWPOLYLINE');
+   need(rules.HAS_PORT===1&&list('PORT').length===2&&outer&&data&&rect,'FB_PORT 需要一个侧视矩形、尺寸文字和 HAS_PORT=1');
+   const [v,ref,source,side,mode,...values]=(data.val(1)||'').split('|');
+   need(v==='FBP1'&&values.length===portFields.length&&data.data.filter(d=>d[0]==='1').length===1,'接口记录缺失或版本不支持');
+   port={ref,source,side,mode,...Object.fromEntries(portFields.map((k,i)=>[k,num(values[i])]))};portTag(port);
+   const g=ring([rect]),b=C.bounds(g.points),floor=round(C.bounds(outer)[2]-port.wall-28);
+   need(!g.curved&&g.points.length===4&&C.same(g.points,C.box(b),.000001),'侧壁开孔轮廓须是闭合的轴对齐矩形');
+   port.box=b.map((n,i)=>round(n-(i<2?0:floor)));
+  }
+  return {...(port?{port}:{}),points,bounds,curved,radius,outer,exterior,datum,pins,ribs,seat,fillet,relief,stop,stop2,hasSecond:limit2!==null,rules,entities:Object.fromEntries(Object.entries(groups).map(([k,v])=>['FB_'+k,v.map(d=>d.id)]))};
  }
  function write(p){
   const {bounds:[l,r,b,t],radius:R,datum,pins=[],ribs=[],fillet,relief,stop,stop2,rules={},outer}=p;
@@ -76,11 +99,26 @@ const fbCaseCAD=(()=>{
    if(stop!=null){line('STOP',sx,sy+stop,sx+8,sy+stop);note(sx,sy+stop+1,'STOP',1.05)}
    if(stop2!=null){line('STOP2',sx+10,sy+stop2,sx+18,sy+stop2);note(sx+10,sy+stop2+1,'STOP 2',1.05)}
   }
+  let head=base.head;
+  if(p.port){
+   const a=p.port,tag=portTag(a),[A,B,Y]=C.bounds(outer),edge='BT'.includes(a.side),range=edge?[A,B]:C.bounds(outer).slice(2),floor=round(Y-a.wall-28);
+   need(rules.HAS_PORT===1&&Array.isArray(a.box)&&a.box.length===4&&a.box.every(Number.isFinite)&&a.box[0]<a.box[1]&&a.box[2]<a.box[3],'开孔尺寸不完整');
+   // Register an independent layer without changing legacy drawings.
+   const record=head.match(/  0\nLAYER\n  5\n39\n[\s\S]*?\n347\n21\n/);
+   need(record&&record[0].includes('FB_OUTER'),'缺少 DXF 图层模板');
+   const extra=record[0].replace('\n39\n','\nFE1\n').replace('FB_OUTER','FB_PORT').replace(' 62\n8\n',' 62\n4\n');
+   head=head.replace('AcDbSymbolTable\n 70\n13\n  0\nLAYER','AcDbSymbolTable\n 70\n14\n  0\nLAYER').replace(record[0],record[0]+extra);
+   poly('NOTE',C.box([...range,floor,floor+a.wall]));
+   poly('PORT',C.box(a.box.map((n,i)=>i<2?n:n+floor)));
+   note(range[0],floor+a.wall+3,`04   SIDE ${a.side}    ${a.ref}    +${edge?'X':'Y'} / +Z    ${a.mode.toUpperCase()}`,1.45);
+   note(range[0],floor-3.3,tag,.85,'PORT');
+  }else need(rules.HAS_PORT==null,'缺少 FB_PORT 开孔信息');
   note(sx,sy-12,'03    REQUIREMENTS   /   mm');let j=0;
   for(const [k,v] of Object.entries(rules))note(sx,sy-17-(j++)*3.6,k+'='+round(v),1.7,'RULE');
-  note(sx,sy-45,'TOL = SYMMETRIC DEVIATION',1.2);note(sx,sy-48,'SPLIT = THICKNESS BOUNDARY',1.2);
-  return [base.head,...blocks,base.tail].join('\n').replace(/\r?\n/g,'\r\n');
+  const bottom=p.port?Math.max(45,17+j*3.6):45;
+  note(sx,sy-bottom,'TOL = SYMMETRIC DEVIATION',1.2);note(sx,sy-bottom-3,'SPLIT = THICKNESS BOUNDARY',1.2);
+  return [head,...blocks,base.tail].join('\n').replace(/\r?\n/g,'\r\n');
  }
- return {read,write,need,round};
+ return {read,write,need,round,portTag};
 })();
 if(typeof module!=='undefined')module.exports=fbCaseCAD;
