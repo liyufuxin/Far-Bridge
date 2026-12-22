@@ -13,7 +13,46 @@ async function test(channel){
   const load=async files=>{await p.setInputFiles('#pair',files.map(file));await wait()};
   const dl=async id=>{const [d]=await Promise.all([p.waitForEvent('download'),p.click('#'+id)]);return fs.readFileSync(await d.path())};
   const upload=async bytes=>{await p.setInputFiles('#readFile',{name:'回读.dxf',mimeType:'application/dxf',buffer:bytes});await p.waitForFunction(()=>/回读.dxf|拒绝回读/.test(document.getElementById('message').textContent))};
-  await p.goto(url);await wait();let n=0;
+  const tourReady=async n=>{await p.waitForSelector('#guide:visible');await p.waitForFunction(n=>document.getElementById('stepCount').innerText.includes(n+' / 4'),n)};
+  const noOverflow=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const frame=async()=>p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(document.getElementById('model').toDataURL().slice(50))))));
+  const screenshot=async label=>{if(process.env.FB_SCREEN)await p.screenshot({path:path.join(process.env.FB_SCREEN,channel+'-guide-'+label+'.png'),fullPage:true})};
+  await p.goto(url);await tourReady(1);let n=0;
+  assert(!await p.isVisible('#detailsArea'));assert(await p.isDisabled('#download'));assert.match(await p.innerText('#measure'),/0.9642/);
+  await screenshot('start');await p.click('#more');await wait();await p.click('#more');
+  await p.click('#next');await tourReady(2);assert.match(await p.innerText('#measure'),/0.1623/);
+  await p.click('[data-choice="area"]');assert.match(await p.innerText('#measure'),/0.1127/);
+  await p.click('#prev');await tourReady(1);await p.click('#next');await p.click('#next');await tourReady(3);
+  assert.match(await p.innerText('#lead'),/1.4562/);assert.match(await p.innerText('#measure'),/1.5059/);
+  const initial=await frame();assert(initial.length>16000);await screenshot('3d');
+  await p.click('[data-pose="case"]');const shell=await frame();assert(shell!==initial);
+  await p.click('[data-choice="base"]');assert(await frame()!==shell);assert.match(await p.innerText('#measure'),/重叠/);
+  await p.click('[data-choice="area"]');assert(await frame()===shell);
+  await p.click('#wallToggle');assert(await frame()!==shell);await p.click('#wallToggle');
+  await p.click('[data-pose="join"]');assert(await frame()!==initial);await p.click('[data-pose="split"]');
+  assert(await frame()===initial);await p.click('#plus');assert(await frame()!==initial);await p.click('#home');
+  const box=await p.locator('#model').boundingBox();await p.mouse.move(box.x+90,box.y+125);await p.mouse.down();await p.mouse.move(box.x+200,box.y+205,{steps:5});await p.mouse.up();
+  const rotated=await frame();assert(rotated!==initial);await p.mouse.wheel(0,-110);await p.waitForTimeout(100);assert(rotated!==await frame());
+  await p.click('#home');assert(initial===await frame());
+  await p.click('#heights summary');await p.fill('#z-wallHeight','13');await p.press('#z-wallHeight','Tab');assert(initial!==await frame());
+  await p.click('#more');const report=JSON.parse(await dl('report'));assert.equal(report.previewOnly.wallHeight,13);assert.equal(report.conditions.minWall,1.5);
+  await p.click('#more');await p.click('#defaultZ');await p.click('#heights summary');assert(initial===await frame());
+  for(const width of [320,390,768,900]){await p.setViewportSize({width,height:850});await noOverflow();if(width===390)await screenshot('phone')}
+  await p.setViewportSize({width:1340,height:970});await p.click('#prev');await tourReady(2);assert.match(await p.innerText('#measure'),/0.1623/);
+  await p.click('#next');await tourReady(3);await p.click('#next');await tourReady(4);
+  const sample=await dl('next');assert.equal(sample.toString(),run(examples[0],.2,.18,1.5).candidates[0].dxf);
+  const readTour=async (buf,expect)=>{const [chooser]=await Promise.all([p.waitForEvent('filechooser'),p.click('#guideRead')]);await chooser.setFiles({name:'回读.dxf',mimeType:'application/dxf',buffer:buf});await p.waitForFunction(expect=>document.getElementById('readStatus').innerText.includes(expect),expect)};
+  await readTour(Buffer.from(run(examples[0]).candidates[1].dxf),'未匹配');await readTour(sample,'复核完成');assert.equal(JSON.parse(await dl('guideReport')).selected,'area');await readTour(Buffer.from('broken'),'无法复核');assert(!/通过/.test(await p.innerText('#guideTitle')));
+  await p.click('[data-board="1"]');await tourReady(1);assert.match(await p.innerText('#measure'),/0.5180/);await p.click('#next');await p.click('#next');await tourReady(3);
+  assert.match(await p.innerText('#lead'),/1.7260/);assert.match(await p.innerText('#measure'),/1.8047/);assert(await frame()!==initial);
+  await p.click('#next');await tourReady(4);await readTour(await dl('next'),'复核完成');
+  await p.click('#skip');await wait();await p.click('#tour');await tourReady(1);await p.click('#edit');await wait();
+  await p.click('#load');assert.equal((await dl('template')).toString(),examples[0].src);
+  await p.setInputFiles('#pcbPick',file('Fan.epcb2'));assert(await p.isDisabled('#startImport'));await p.setInputFiles('#casePick',file('Fan-case.dxf'));
+  await click('#startImport');assert.equal(await p.inputValue('#ref'),'RV1');await p.fill('#ref','');await wait();assert.match(await p.innerText('#advice'),/位号/);assert(await p.isDisabled('#download'));
+  await p.fill('#ref','RV1');await wait();await p.fill('#minWall','1.22');await wait();await p.click('#tour');await tourReady(1);await click('#skip');
+  assert.equal(await p.inputValue('#minWall'),'1.22');assert.equal(await p.inputValue('#ref'),'RV1');assert.match(await p.innerText('#meta'),/Fan.epcb2/);
+  console.log(channel,'tour, 3D interactions, report, split import, restore, narrow layouts OK');
   for(const [i,e] of examples.entries()){
    await click(`[data-board="${i}"]`);const target=run(e);
    assert.equal(await p.locator('#compare tbody tr').count(),3);
@@ -42,6 +81,9 @@ async function test(channel){
    const raw=await dl('download');assert.equal(raw.toString(),target.candidates[0].dxf);await upload(raw);assert.match(await p.innerText('#message'),/与选中方案的尺寸和复核结果一致/);
    console.log(channel,e.id,'download vs report, roundtrip, wall, space, AI and independent input OK');
   }
+  const missing= D.read(examples[0].src);missing.datum=null;
+  await p.setInputFiles('#pair',[{name:'demo.epru',mimeType:'application/octet-stream',buffer:fs.readFileSync(file('demo.epru'))},{name:'no-base.dxf',mimeType:'application/dxf',buffer:Buffer.from(D.write(missing))}]);
+  await p.waitForSelector('#alert:visible');assert.match(await p.innerText('#alert'),/FB_DATUM/);assert(!await p.isVisible('#results'));
   await p.setInputFiles('#pair',[file('Case-A.dxf')]);await p.waitForSelector('#alert:visible');assert(!await p.isVisible('#results'));assert(await p.isDisabled('#download'));
   await click('[data-board="0"]');assert.equal(await p.inputValue('#ref'),'');await p.setViewportSize({width:390,height:865});assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if(process.env.FB_SCREEN){await p.screenshot({path:path.join(process.env.FB_SCREEN,channel+'-mobile.png'),fullPage:true});await p.setViewportSize({width:1340,height:1000});await p.screenshot({path:path.join(process.env.FB_SCREEN,channel+'-wide.png'),fullPage:true})}

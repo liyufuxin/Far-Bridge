@@ -47,7 +47,7 @@ const FBSolve=(()=>{
    const a=P.area(sh.ribs);
    return {id,label,kind,pass:!reasons.length&&Object.values(r).every(x=>x.ok===true),reasons,proposal:size(sh),r,area:a,percent:round(100*a/reference),dxf:text,outline:sh.points};
   }
-  const baseline=inspect(s,'base','当前原图','输入',input);
+  const baseline=inspect(s,'base','修改前','输入',input);
   function reread(text,id='read',label='回读图',kind='外部 DXF'){
    const sh=D.read(text);verify(sh);return inspect(sh,id,label,kind,text);
   }

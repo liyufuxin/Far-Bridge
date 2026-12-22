@@ -1,29 +1,54 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Far Bridge · 板壳协同</title>
 <style>__STYLE__</style></head><body>
-<header><div class="wrap row"><div class="brand">__BRAND__<span>板壳协同</span></div><small id="version"></small></div></header>
+<header><div class="wrap row"><div class="brand">__BRAND__<span>板壳协同</span></div><div class="row"><small id="version"></small><button id="tour" class="quiet">新手演示</button><button id="load" aria-expanded="false" aria-controls="importer">检查我的工程</button></div></div></header>
 <main class="wrap">
-<div class="row section"><div class="group" id="boards"><button data-board="0">ESP32-S3</button><button data-board="1">FB-02C 异形板</button></div><button id="load">打开 PCB 和底壳 DXF</button><input type="file" hidden multiple id="pair" accept=".epcb2,.epru,.epro2,.kicad_pcb,.dxf"></div>
-<div id="meta"></div>
+<section class="card" id="importer" hidden>
+ <div class="row"><h2>准备一对图纸</h2><button class="quiet" id="closeImport">收起</button></div>
+ <p>按住 Ctrl 同时选两份文件，也可以分开选。工程含多块 PCB 时会再让你选板。文件只在这台设备上计算。</p>
+ <div class="pickers"><label>① PCB 工程<small>.epro2 / .epru / .epcb2 / .kicad_pcb</small><input type="file" id="pcbPick" accept=".epcb2,.epru,.epro2,.kicad_pcb"></label>
+ <label>② 底壳图纸<small>毫米制文本 DXF，需含约定的 FB_* 图层</small><input type="file" id="casePick" accept=".dxf"></label></div>
+ <div class="row"><div class="row"><button id="both" class="primary">同时选择两份文件</button><button id="startImport" disabled>检查已选文件</button></div><button id="template">下载底壳示例 DXF</button></div>
+ <input type="file" hidden multiple id="pair" accept=".epcb2,.epru,.epro2,.kicad_pcb,.dxf">
+ <details><summary>只有 PCB，怎么准备底壳？</summary><div class="content"><p>先看下载的示例，用自己的外壳尺寸重新绘制。只有板图无法推断外壳，也不能直接套用示例尺寸。</p><p>在模型空间用毫米绘制 FB_OUTER 外壁和 FB_CAVITY 内腔，使用直线与四分之一圆弧。用 FB_DATUM 点对齐 PCB 外接框左下角，保持相同方向。</p><p>在 FB_PIN 画定位柱圆，FB_RIB 画闭合矩形支撑面。按示例补上 FB_SEAT 落座线、FB_ROOT 柱根圆弧、FB_STOP 限位线和 FB_RULE 公差文字。需要两组限位时同时补 FB_STOP2 与 SPLIT。</p></div></details>
+</section>
+<div class="row section" id="toolbar"><div class="row"><small>试用示例</small><div class="group" id="boards"><button data-board="0">ESP32-S3</button><button data-board="1">FB-02C 异形板</button></div></div><small id="meta"></small></div>
 <div id="alert" role="alert" hidden></div>
-<div class="workspace">
- <aside class="card"><div class="row"><h2>装配条件</h2><small>单位 mm</small></div>
+<div class="workspace" id="workbench">
+ <aside class="card" id="guide" hidden>
+  <div class="row"><b id="stepCount"></b><button class="quiet" id="skip">退出演示</button></div>
+  <div class="progress" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div aria-live="polite"><h1 id="guideTitle"></h1><p id="lead"></p><div id="measure"></div><p id="tip"></p></div>
+  <div class="guideActions"><button class="primary" id="next"></button><button id="guideRead" hidden>选回刚下载的 DXF</button><p id="readStatus" role="status"></p><button id="guideReport" hidden>保存这次的对比报告</button><div class="row"><button id="prev" class="quiet">上一步</button><button class="quiet" id="edit">自己调条件</button></div></div>
+ </aside>
+ <aside class="card" id="controls"><div class="row"><h2>装配条件</h2><small>单位 mm</small></div>
  <div class="field"><label for="inset">每侧内壁内移</label><input type="number" id="inset" min="0" max="100" step="0.01"></div>
  <div class="field"><label for="net">支撑筋最小净距</label><input type="number" id="net" min="0" max="100" step="0.01"></div>
  <div class="field"><label for="minWall">最小壁厚</label><input type="number" id="minWall" min="0" max="100" step="0.01"></div>
- <div class="field" id="refRow"><label for="ref">额外支撑位号</label><input id="ref" type="text" maxlength="36" placeholder="可选"></div>
- <p id="sourceNote"></p>
+ <details id="supportOptions"><summary>指定额外支撑点（可选）</summary><div class="field" id="refRow"><label for="ref">额外支撑位号</label><input id="ref" type="text" maxlength="36" placeholder="可选"></div>
+ <p id="sourceNote"></p></details>
  <div id="modes" class="modes"><button data-mode="0">图纸原值</button><button data-mode="1">收紧净距</button><button data-mode="2">提高壁厚</button><button data-mode="3">空间不足</button></div>
- <p class="hint">锁定 PCB、外轮廓、定位柱和基准。内壁向内移动时，外壳尺寸保持不变。</p>
+ <p class="hint" id="hint"></p><details id="terms"><summary>这三个数怎么填？</summary><div class="content"><p>每侧内壁内移量填 0 可保留现有内腔。填 0.20，内腔长宽就各缩小 0.40 mm。</p><p>支撑筋最小净距是支撑面到已读底层走线或过孔边缘要留的距离，默认取 DXF 的 RIB_MIN。</p><p>最小壁厚按你的壳体设计要求填写。填 0 只检查内外轮廓是否分开，不代表满足加工要求。</p></div></details><p id="advice" aria-live="polite"></p><button id="suggest" class="quiet" hidden></button>
  </aside>
- <section class="card drawing"><div class="row"><h2 id="drawingTitle">装配平面</h2><div class="group"><button data-view="plan">整板</button><button data-view="corner">板边</button><button data-view="rib">支撑筋</button></div></div>
- <div id="diagram"></div><div class="legend"><span>板框</span><span>底壳</span><span>支撑面</span><span>底层走线与过孔</span></div><p id="caption"></p></section>
+ <section class="card drawing"><div class="row"><h2 id="drawingTitle">装配平面</h2><div class="group"><button data-view="plan">整板</button><button data-view="corner">板角</button><button data-view="rib">支撑筋</button><button data-view="solid">3D 结构</button></div></div>
+ <div id="diagram"></div>
+ <section id="solid" hidden>
+  <div class="row tools"><div class="group"><button data-pose="join">装配</button><button data-pose="split">分解</button><button data-pose="case">只看底壳</button></div><div class="row"><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="wallToggle">隐藏侧壁</button><button id="home">复位</button></div></div>
+  <canvas tabindex="0" id="model" aria-label="板壳结构示意。拖动或方向键旋转，滚轮或加减号缩放，按住 Shift 拖动平移，双击复位。"></canvas>
+  <small id="modelHint">拖动旋转 · 滚轮缩放 · Shift 拖动平移 · 双击复位</small>
+  <details id="heights"><summary id="zLabel">高度假设</summary><div class="content"><p>PCB 厚度取自板图。底壳轮廓、柱位、柱根圆角和支撑面来自当前图纸。下列高度未在图纸中定义，单位 mm。仅改变示意图，不改变五项检查或 DXF。</p>
+  <div id="zFields"></div><button id="defaultZ">恢复演示高度</button></div></details>
+ </section>
+ <div class="legend"><span>PCB</span><span>底壳</span><span id="ribLegend">支撑筋</span><span id="copperLegend">底层走线与过孔</span></div><p id="caption"></p>
+ <div class="choices" id="quick"></div></section>
 </div>
 <section id="results" hidden>
- <div class="row section"><h1 id="verdict" aria-live="polite"></h1><small>长度 mm　面积 mm²</small></div>
+ <button id="more" class="quiet" aria-controls="detailsArea" aria-expanded="false">展开完整复核结果</button>
+ <div id="detailsArea">
+<div class="row section"><h1 id="verdict" aria-live="polite"></h1><small>长度 mm　面积 mm²</small></div>
  <div class="card flat"><div class="scroller" id="compare"></div><p id="trade"></p><div id="issues"></div></div>
  <div class="row section"><h2 id="selection"></h2><span id="selectionStatus"></span></div>
- <div class="card"><div id="facts"></div><p id="why"></p><div class="row actions"><div><button id="download" class="primary">导出候选 DXF</button> <button id="recheck">回读下载的 DXF</button><input id="readFile" type="file" hidden accept=".dxf"></div><div><button id="report">保存对比报告</button> <button id="orig">导出条件图</button></div></div><p id="message" role="status"></p></div>
+ <div class="card"><div id="facts"></div><p id="why"></p><p id="coverage"></p><div class="row actions"><div><button id="download" class="primary">导出候选 DXF</button> <button id="recheck">回读下载的 DXF</button><input id="readFile" type="file" hidden accept=".dxf"></div><div><button id="report">保存对比报告</button> <button id="orig">导出条件图</button></div></div><p id="message" role="status"></p></div>
  <details id="ai"><summary>用自己的 AI 提案复核</summary><div class="content"><p>先检查下方任务是否适合分享，再复制给任意模型。页面不会自动联网。请将回复中的尺寸 JSON 粘贴到第二个框。</p><textarea id="task" readonly aria-label="发给模型的任务"></textarea><button id="copy">复制当前任务</button><textarea id="raw" aria-label="模型尺寸提案" placeholder="粘贴模型返回的 JSON"></textarea><button id="apply" class="primary">本机复核提案</button> <span id="answer" role="status"></span></div></details>
  <details id="history"><summary id="historicalTitle"></summary><div class="scroller" id="previous"></div><p>仅重算 2.0.0 原任务 FB20-CASE-A-r2 的七份历史回答。新增壁厚条件由本机检查，不计为新厂商实测。</p></details>
  <details><summary>尺寸依据、使用方法和检查范围</summary><div class="content"><p id="source"></p>
@@ -32,7 +57,7 @@
  <p>按全部定位柱所需下沉量的最大值向上取整至 0.001 mm。限位优先共用一种净高，无法满足时尝试以名义板厚分组，两组均核算分界厚度。未找到候选只代表本次搜索范围。板框临界区待核，显示数值取整不改变判定。</p>
  <p>按顶面 SW 数字位号原点检查支撑。可选位号使用顶层焊盘中心外接框的中心作为额外支撑点，需设计者确认。未识别支撑点、底层直线或过孔时暂停判定。壁厚下限和额外位号仅保存在报告中，独立重开时需重新指定。候选 DXF 仅重建约定参考层，请保留原图。</p>
  <p>仅供局部装配设计参考。未验证焊点、器件、铺铜、开窗、整机碰撞、加工、强度、热性能或实物装配。不可直接投产。</p></div></details>
-</section>
+</div></section>
 <footer>Far Bridge · 遥远的桥　 /　离线开发版　 ·　所有计算留在本机</footer>
 </main>
 <dialog id="fbChoose"><form method="dialog"><h2>选择板图</h2><select id="fbPickBoard" aria-label="板图"></select><button value="cancel">取消</button> <button value="ok" class="primary">确定</button></form></dialog>

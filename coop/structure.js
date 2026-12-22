@@ -1,0 +1,174 @@
+'use strict';
+// Orthographic, depth-buffered preview. No GPU or remote assets required.
+const FBStructure=(()=>{
+ const circle=(x,y,r,n=40)=>Array.from({length:n},(_,i)=>{const a=2*Math.PI*i/n;return [x+r*Math.cos(a),y+r*Math.sin(a)]});
+ // Trapezoids between successive Y events. The even-odd rule keeps both the
+ // cavity and internal PCB loops open regardless of their winding direction.
+ function surface(rings,triangle){
+  const edges=[],levels=new Set();
+  for(const ring of rings)for(let i=0;i<ring.length;i++){
+   let [x,y]=ring[i],[u,v]=ring[(i+1)%ring.length];
+   if(y===v)continue;
+   if(y>v)[x,u,y,v]=[u,x,v,y];
+   levels.add(y);levels.add(v);edges.push({x,y,v,k:(u-x)/(v-y)});
+  }
+  const at=(e,y)=>e.x+(y-e.y)*e.k,ys=[...levels].sort((a,b)=>a-b);
+  edges.sort((a,b)=>a.y-b.y);let active=[],j=0;
+  for(let i=1;i<ys.length;i++){
+   const y=ys[i-1],v=ys[i],mid=(y+v)/2;
+   while(j<edges.length&&edges[j].y<=y)active.push(edges[j++]);
+   active=active.filter(e=>e.v>y).sort((a,b)=>at(a,mid)-at(b,mid));
+   for(let k=1;k<active.length;k+=2){
+    const a=active[k-1],b=active[k],p=[at(a,y),y],q=[at(b,y),y],r=[at(b,v),v],s=[at(a,v),v];
+    triangle(p,q,r);triangle(p,r,s);
+   }
+  }
+ }
+ const C=typeof module==='undefined'?contour:require('../outline').contour;
+ const defaults={floor:1.6,seatHeight:3,wallHeight:8,pinHeight:2.6};
+ const labels={floor:'底板厚度',seatHeight:'支撑筋高',wallHeight:'侧壁高',pinHeight:'柱顶高出支撑面'};
+ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ const unit=v=>{const d=Math.hypot(...v);return v.map(x=>x/d)};
+ function mesh(state,p,z,pose,walls){
+  const {s,g,board}=state,{floor,seatHeight:seat,wallHeight:wall,pinHeight:pin}=z;
+  const tris=[],up=[0,0,1],down=[0,0,-1];
+  const add=(a,b,c,n,rgb)=>{if(tris.length>=180000)throw Error('图元较多，请切回平面图查看');tris.push([a,b,c,n,rgb])};
+  const face=(rings,h,col,n=up)=>surface(rings,(a,b,c)=>add([...a,h],[...b,h],[...c,h],n,col));
+  function sides(ring,h,t,col,inside=false,next=ring){
+   const winding=ring.reduce((sum,[x,y],i)=>{const [u,v]=ring[(i+1)%ring.length];return sum+x*v-y*u},0);
+   const sign=(inside?-1:1)*Math.sign(winding);
+   for(let i=0;i<ring.length;i++){
+    const j=(i+1)%ring.length,a=[...ring[i],h],b=[...ring[j],h],c=[...next[j],t],d=[...next[i],t];
+    let n=cross(b.map((x,k)=>x-a[k]),d.map((x,k)=>x-a[k]));if(!Math.hypot(...n))continue;
+    n=unit(n).map(x=>x*sign);add(a,b,c,n,col);add(a,c,d,n,col);
+   }
+  }
+  const solid=(ring,h,t,top,side)=>{face([ring],t,top);sides(ring,h,t,side)};
+  const shell=[163,182,201],inside=[138,162,184],post=[235,151,62];
+  face([s.outer],-floor,[136,157,178],down);face([walls?p.outline:s.outer],0,[219,229,239]);
+  sides(s.outer,-floor,walls?wall:0,shell);
+  if(walls){face([s.outer,p.outline],wall,[195,210,223]);sides(p.outline,0,wall,inside,true)}
+  for(const box of p.proposal.ribs)solid(C.box(box),0,seat,[49,190,155],[25,153,129]);
+  for(const [x,y,r] of s.pins){
+   const R=s.fillet,root=seat-p.proposal.relief;
+   let a=circle(x,y,r+R),h=root;
+   if(h>0)sides(a,0,h,post);
+   for(let i=1;i<=12;i++){
+    const angle=Math.PI*i/24,t=root+R*(1-Math.cos(angle)),b=circle(x,y,r+R*(1-Math.sin(angle)));
+    sides(a,h,t,post,false,b);a=b;h=t;
+   }
+   solid(a,h,seat+pin,[255,189,96],post);
+  }
+  if(pose!=='case'){
+   const bottom=pose==='split'?Math.max(wall,seat+pin)+Math.max(10,.26*board.height):seat;
+   const top=bottom+board.thickness,holes=[...g.cutouts,...g.holes.map(o=>circle(o.x,o.y,o.r))],rings=[g.outline,...holes];
+   face(rings,top,[34,121,182]);face(rings,bottom,[28,104,158],down);
+   sides(g.outline,bottom,top,[40,82,118]);for(const hole of holes)sides(hole,bottom,top,[127,167,183],true);
+   for(const [list,H,n] of [[g.top,top+.002,up],[g.bottom,bottom-.002,down]])for(const {x,y,u,v,w} of list){
+    const l=Math.hypot(x-u,y-v);if(!l||!w)continue;
+    const dx=(y-v)*w/(2*l),dy=(u-x)*w/(2*l);
+    const a=[x+dx,y+dy,H],b=[u+dx,v+dy,H],c=[u-dx,v-dy,H],d=[x-dx,y-dy,H],col=[93,174,215];
+    add(a,b,c,n,col);add(a,c,d,n,col);
+   }
+   for(const via of g.vias)for(const [h,n] of [[top+.004,up],[bottom-.004,down]]){
+    const ring=circle(via.x,via.y,via.w/2,10);
+    for(let j=0;j<10;j++)add([via.x,via.y,h],[...ring[j],h],[...ring[(j+1)%10],h],n,[235,189,101]);
+   }
+  }
+  return tris;
+ }
+ function mount(canvas){
+  const el=id=>document.getElementById(id),ctx=canvas.getContext('2d');
+  let z={...defaults},state,p,pose='split',walls=true,frame=0,triangles=[],xAxis,yAxis,zoom,dx,dy,drag=null,buffer,depth;
+  function home(){
+   xAxis=unit([1,.38,0]);const normal=unit([.38,-1,.85]);yAxis=cross(normal,xAxis);
+   zoom=1;dx=dy=0;request();
+  }
+  function rotate(x,y){
+   // Rotate about screen axes, including after a flip. Orthonormalize to avoid drift.
+   const mix=(a,b,k)=>a.map((u,i)=>u*Math.cos(k)+b[i]*Math.sin(k));
+   xAxis=unit(mix(xAxis,cross(xAxis,yAxis),x));
+   yAxis=unit(mix(yAxis,cross(xAxis,yAxis),y));
+   yAxis=unit(cross(cross(xAxis,yAxis),xAxis));
+  }
+  function draw(){
+   frame=0;if(!state||!triangles.length||!canvas.clientWidth)return;
+   const ratio=Math.min(2.5,Math.max(2,window.devicePixelRatio)),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);
+   if(!buffer||w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h;buffer=ctx.createImageData(w,h);depth=new Float32Array(w*h)}
+   const img=buffer.data;img.fill(0);depth.fill(-Infinity);
+   const eye=cross(xAxis,yAxis),lo=[Infinity,Infinity,-Infinity,-Infinity];
+   const projected=triangles.map(([a,b,c,n,color])=>{
+    const q=[a,b,c].map(pt=>{
+     const x=dot(pt,xAxis),y=-dot(pt,yAxis);
+     lo[0]=Math.min(x,lo[0]);lo[1]=Math.min(y,lo[1]);lo[2]=Math.max(x,lo[2]);lo[3]=Math.max(y,lo[3]);return [x,y,dot(pt,eye)];
+    });
+    const light=.76+.26*dot(n,yAxis)-.16*dot(n,xAxis)+.12*dot(n,eye);
+    return [...q,color.map(v=>v*light)];
+   });
+   const scale=.91*zoom*Math.min(w/(lo[2]-lo[0]),h/(lo[3]-lo[1]));
+   const cx=w/2+ratio*dx-scale*(lo[0]+lo[2])/2,cy=h/2+ratio*dy-scale*(lo[1]+lo[3])/2;
+   // Affine depth interpolation per pixel avoids painter-order artefacts at grazing angles.
+   for(const [a,b,c,col] of projected){
+    const x=cx+a[0]*scale,y=cy+a[1]*scale,u=cx+b[0]*scale,v=cy+b[1]*scale,l=cx+c[0]*scale,m=cy+c[1]*scale;
+    const den=(u-x)*(m-y)-(l-x)*(v-y);if(Math.abs(den)<1e-8)continue;
+    const x0=Math.max(0,Math.ceil(Math.min(x,u,l))),x1=Math.min(w-1,Math.floor(Math.max(x,u,l)));
+    const y0=Math.max(0,Math.ceil(Math.min(y,v,m))),y1=Math.min(h-1,Math.floor(Math.max(y,v,m)));
+    const du=(m-y)/den,dv=(y-v)/den;
+    for(let j=y0;j<=y1;j++){
+     let s=((x0-x)*(m-y)-(j-y)*(l-x))/den,t=((u-x)*(j-y)-(v-y)*(x0-x))/den;
+     for(let i=x0,k=j*w+x0;i<=x1;i++,k++,s+=du,t+=dv){
+      if(s< -1e-8||t< -1e-8||s+t>1.00000001)continue;
+      const d=a[2]+s*(b[2]-a[2])+t*(c[2]-a[2]);if(d<depth[k])continue;
+      depth[k]=d;const off=k*4;img[off]=col[0];img[off+1]=col[1];img[off+2]=col[2];img[off+3]=255;
+     }
+    }
+   }
+   ctx.putImageData(buffer,0,0);
+  }
+  function request(){if(!frame)frame=requestAnimationFrame(draw)}
+  function rebuild(){
+   if(!state)return;
+   document.querySelectorAll('[data-pose]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pose===pose));
+   el('wallToggle').textContent=walls?'隐藏侧壁':'显示侧壁';
+   el('zLabel').textContent=`演示高度（可改） · 底板 ${z.floor} / 支撑 ${z.seatHeight} / 侧壁 ${z.wallHeight} / 柱顶 ${z.pinHeight} mm`;
+   const {board,s}=state;
+   try{
+    if(!(board.thickness>0))throw Error('板图缺少厚度，请补齐后查看 3D');
+    if(z.seatHeight<p.proposal.relief||z.pinHeight<s.fillet-p.proposal.relief)throw Error('演示高度容不下柱根圆角，请调整支撑筋高或柱顶高度');
+    if(!p.r.wall.ok&&p.r.wall.value<=.002)throw Error('内腔越过外壁，请先在平面图修正轮廓');
+    triangles=mesh(state,p,z,pose,walls);
+    el('caption').textContent=`${p.label} · 板厚 ${board.thickness} mm · ${s.pins.length} 根定位柱 · ${p.proposal.ribs.length} 段支撑筋。仅示意，不作整机碰撞判定。`;
+    request();
+   }catch(e){triangles=[];ctx.clearRect(0,0,canvas.width,canvas.height);el('caption').textContent=e.message}
+  }
+  function setPose(k){pose=k;rebuild()}
+  function zoomBy(factor,x=0,y=0){const old=zoom;zoom=Math.max(.5,Math.min(10,zoom*factor));dx=x+(dx-x)*zoom/old;dy=y+(dy-y)*zoom/old;request()}
+  canvas.onpointerdown=e=>{if(e.button!==0||drag)return;canvas.setPointerCapture(e.pointerId);drag=e};
+  canvas.onpointermove=e=>{if(!drag||drag.pointerId!==e.pointerId)return;const x=e.clientX-drag.clientX,y=e.clientY-drag.clientY;drag=e;
+   if(e.shiftKey){dx+=x;dy+=y}else rotate(x*.009,-y*.009);request()};
+  canvas.onlostpointercapture=()=>{drag=null};canvas.ondblclick=home;
+  canvas.onwheel=e=>{e.preventDefault();zoomBy(Math.exp(-e.deltaY*.0014),e.offsetX-canvas.clientWidth/2,e.offsetY-canvas.clientHeight/2)};
+  canvas.onkeydown=e=>{
+   const arrows={ArrowRight:[.13,0],ArrowLeft:[-.13,0],ArrowUp:[0,.13],ArrowDown:[0,-.13]};
+   if(arrows[e.key])rotate(...arrows[e.key]);else if(['+','=','-'].includes(e.key))zoomBy(e.key==='-'?.85:1.18);else if(e.key==='Home')home();else return;
+   e.preventDefault();request();
+  };
+  document.querySelectorAll('[data-pose]').forEach(b=>b.onclick=()=>setPose(b.dataset.pose));
+  el('plus').onclick=()=>zoomBy(1.25);el('minus').onclick=()=>zoomBy(.8);
+  el('home').onclick=home;el('wallToggle').onclick=()=>{walls=!walls;rebuild()};
+  const fields=el('zFields');
+  for(const k in z){
+   const label=document.createElement('label');label.className='field';label.textContent=labels[k];
+   const input=document.createElement('input');input.type='number';input.min='.01';input.max=100;input.step='.01';input.required=true;input.value=z[k];input.id='z-'+k;
+   input.onchange=()=>{if(!input.reportValidity()){input.value=z[k];return}z[k]=input.valueAsNumber;rebuild()};
+   label.append(input);fields.append(label);
+  }
+  function defaultZ(saved=defaults){z=Object.fromEntries(Object.keys(defaults).map(k=>[k,saved[k]]));for(const k in z)el('z-'+k).value=z[k];rebuild()}
+  el('defaultZ').onclick=()=>defaultZ();
+  new ResizeObserver(request).observe(canvas);home();
+  return {show(s,q){state=s;p=q;rebuild()},clear(){state=p=null;triangles=[];ctx.clearRect(0,0,canvas.width,canvas.height)},reset(saved){pose='split';walls=true;el('heights').open=false;defaultZ(saved);home()},pose:setPose,assumptions:()=>({...z,unit:'mm',source:'仅供演示，未写入 DXF 或作为检查条件'})};
+ }
+ return {mount,surface,mesh};
+})();
+if(typeof module!=='undefined')module.exports=FBStructure;
