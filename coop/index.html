@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Far Bridge · 板壳协同</title>
+<style>__STYLE__</style></head><body>
+<header><div class="wrap row"><div class="brand">__BRAND__<span>板壳协同</span></div><small id="version"></small></div></header>
+<main class="wrap">
+<div class="row section"><div class="group" id="boards"><button data-board="0">ESP32-S3</button><button data-board="1">FB-02C 异形板</button></div><button id="load">打开 PCB 和底壳 DXF</button><input type="file" hidden multiple id="pair" accept=".epcb2,.epru,.epro2,.kicad_pcb,.dxf"></div>
+<div id="meta"></div>
+<div id="alert" role="alert" hidden></div>
+<div class="workspace">
+ <aside class="card"><div class="row"><h2>装配条件</h2><small>单位 mm</small></div>
+ <div class="field"><label for="inset">每侧内壁内移</label><input type="number" id="inset" min="0" max="100" step="0.01"></div>
+ <div class="field"><label for="net">支撑筋最小净距</label><input type="number" id="net" min="0" max="100" step="0.01"></div>
+ <div class="field"><label for="minWall">最小壁厚</label><input type="number" id="minWall" min="0" max="100" step="0.01"></div>
+ <div class="field" id="refRow"><label for="ref">额外支撑位号</label><input id="ref" type="text" maxlength="36" placeholder="可选"></div>
+ <p id="sourceNote"></p>
+ <div id="modes" class="modes"><button data-mode="0">图纸原值</button><button data-mode="1">收紧净距</button><button data-mode="2">提高壁厚</button><button data-mode="3">空间不足</button></div>
+ <p class="hint">锁定 PCB、外轮廓、定位柱和基准。内壁向内移动时，外壳尺寸保持不变。</p>
+ </aside>
+ <section class="card drawing"><div class="row"><h2 id="drawingTitle">装配平面</h2><div class="group"><button data-view="plan">整板</button><button data-view="corner">板边</button><button data-view="rib">支撑筋</button></div></div>
+ <div id="diagram"></div><div class="legend"><span>板框</span><span>底壳</span><span>支撑面</span><span>底层走线与过孔</span></div><p id="caption"></p></section>
+</div>
+<section id="results" hidden>
+ <div class="row section"><h1 id="verdict" aria-live="polite"></h1><small>长度 mm　面积 mm²</small></div>
+ <div class="card flat"><div class="scroller" id="compare"></div><p id="trade"></p><div id="issues"></div></div>
+ <div class="row section"><h2 id="selection"></h2><span id="selectionStatus"></span></div>
+ <div class="card"><div id="facts"></div><p id="why"></p><div class="row actions"><div><button id="download" class="primary">导出候选 DXF</button> <button id="recheck">回读下载的 DXF</button><input id="readFile" type="file" hidden accept=".dxf"></div><div><button id="report">保存对比报告</button> <button id="orig">导出条件图</button></div></div><p id="message" role="status"></p></div>
+ <details id="ai"><summary>用自己的 AI 提案复核</summary><div class="content"><p>先检查下方任务是否适合分享，再复制给任意模型。页面不会自动联网。请将回复中的尺寸 JSON 粘贴到第二个框。</p><textarea id="task" readonly aria-label="发给模型的任务"></textarea><button id="copy">复制当前任务</button><textarea id="raw" aria-label="模型尺寸提案" placeholder="粘贴模型返回的 JSON"></textarea><button id="apply" class="primary">本机复核提案</button> <span id="answer" role="status"></span></div></details>
+ <details id="history"><summary id="historicalTitle"></summary><div class="scroller" id="previous"></div><p>仅重算 2.0.0 原任务 FB20-CASE-A-r2 的七份历史回答。新增壁厚条件由本机检查，不计为新厂商实测。</p></details>
+ <details><summary>尺寸依据、使用方法和检查范围</summary><div class="content"><p id="source"></p>
+ <p>同时选择一块嘉立创 PCB（.epro2、.epru、.epcb2）或 KiCad 板图和一张毫米制底壳参考 DXF。工程有多块板时先选板。底壳需沿用示例的 FB_* 图层、直线与圆弧圆角矩形外壁、矩形或圆角矩形内腔、定位柱、支撑面、剖面和公差。板框外接框左下角对齐 FB_DATUM，不自动旋转。</p>
+ <p>外壳平面最薄处按内外圆角矩形的支撑函数之差计算。内圆角向下搜索，网格 0.01 mm。两种方案分别额外留 0.01 和 0.06 mm，按铜线及过孔扩展包围框切除整段支撑面。切口向外取整至 0.001 mm。保留比例按原始接触面面积计算。</p>
+ <p>按全部定位柱所需下沉量的最大值向上取整至 0.001 mm。限位优先共用一种净高，无法满足时尝试以名义板厚分组，两组均核算分界厚度。未找到候选只代表本次搜索范围。板框临界区待核，显示数值取整不改变判定。</p>
+ <p>按顶面 SW 数字位号原点检查支撑。可选位号使用顶层焊盘中心外接框的中心作为额外支撑点，需设计者确认。未识别支撑点、底层直线或过孔时暂停判定。壁厚下限和额外位号仅保存在报告中，独立重开时需重新指定。候选 DXF 仅重建约定参考层，请保留原图。</p>
+ <p>仅供局部装配设计参考。未验证焊点、器件、铺铜、开窗、整机碰撞、加工、强度、热性能或实物装配。不可直接投产。</p></div></details>
+</section>
+<footer>Far Bridge · 遥远的桥　 /　离线开发版　 ·　所有计算留在本机</footer>
+</main>
+<dialog id="fbChoose"><form method="dialog"><h2>选择板图</h2><select id="fbPickBoard" aria-label="板图"></select><button value="cancel">取消</button> <button value="ok" class="primary">确定</button></form></dialog>
+<script>__LIBS__</script><script>const DATA=__DATA__;</script><script>__APP__</script></body></html>
