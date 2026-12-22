@@ -46,7 +46,8 @@ module.exports=async function testPorts({p,click,wait,dl,upload,noOverflow,scree
  const fromUser=await dl('download');
  await click('#goBack');assert.equal((await calc()).window.mode,'user');
  await p.setInputFiles('#pair',[{name:'Fan.epcb2',mimeType:'application/octet-stream',buffer:fs.readFileSync(file('Fan.epcb2'))},{name:'Reviewed.dxf',mimeType:'application/dxf',buffer:fromUser}]);await wait();assert(await p.isDisabled('#orig'));assert(await p.isDisabled('#download'));
- await p.click('#portEdit');assert(!await p.isChecked('#portConfirm'));await p.check('#portConfirm');await click('#portApply');assert.equal((await calc()).port.ok,true);
+ await p.click('#portEdit');assert(!await p.isChecked('#portConfirm'));assert.match(await p.innerText('#portReview'),/原孔中心.*原位和尺寸/);
+ assert.equal(await p.inputValue('#portU'),'0');await p.check('#portConfirm');await click('#portApply');assert.equal((await calc()).port.ok,true);assert.deepEqual((await calc()).window.box,fan.window.box);
  console.log(channel,'window workflow, retained DXF, report, invalid file, shifted PCB, realignment, undo and narrow screens OK');
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'fb-project-')),dir=path.join(temp,'pcb');fs.mkdirSync(dir);
  fs.writeFileSync(path.join(temp,'Index.eprj3'),'{}');fs.writeFileSync(path.join(dir,'Top.epcb2'),read('../samples/SMD.epcb2'));fs.copyFileSync(file('Fan.epcb2'),path.join(dir,'Fan.epcb2'));

@@ -48,7 +48,7 @@ function startTour(){
 function restore(){
  if(!returnTo)return edit();
  const back=returnTo;returnTo=null;reset();leaveGuide();
- ({example,state,extra,view}=back);draftTools();model.reset(back.z);text('coverage',back.coverage);
+ ({example,state,extra,view}=back);$('twinDemo').setAttribute('aria-pressed',example.twin!=null);draftTools();model.reset(back.z);text('coverage',back.coverage);
  for(const id of ['inset','net','minWall','ref'])$(id).value=state.opts[id];
  $('emptyRow').hidden=!FBSolve.topOnly(example.pcb);$('emptyOK').checked=!!state.opts.confirmTopOnly;
  for(const id of ['meta','source','sourceNote','verdict','trade','hint'])text(id,back[id]);
@@ -88,9 +88,9 @@ function refreshPanel(){
  if(!active){
   expand(true);$('suggest').hidden=false;
   if(selected.r.port&&!selected.r.port.ok){
-   text('advice',selected.r.port.issues.join('。')+'。请查看下方接口侧视图。');text('suggest','看开孔与插头的相对位置');$('suggest').onclick=()=>$('portResult').scrollIntoView({block:'center'});
+   text('advice',selected.r.port.issues[0]+'。请查看下方接口侧视图。');text('suggest','看开孔与插头的相对位置');$('suggest').onclick=()=>{focusPort(FBPorts.items(selected.r.port).find(a=>!a.ok).ref);$('portResult').scrollIntoView({block:'center'})};
   }else if(example.change&&selected===baseline){
-   text('advice',baseline.pass?'新版 PCB 与保留的底壳在当前条件下通过。请核对接口型号与方向。':'当前显示换板前的外壳。'+(baseline.reasons[0]||'请核对装配条件。'));text('suggest','查看复核结果');$('suggest').onclick=()=>$('selection').scrollIntoView({block:'start'});
+   text('advice',baseline.pass?'当前板图与所选底壳在设定条件下通过。请核对接口型号与方向。':'请复核当前底壳。'+(baseline.reasons[0]||'请核对装配条件。'));text('suggest','查看复核结果');$('suggest').onclick=()=>$('selection').scrollIntoView({block:'start'});
   }else if(example.draft&&(!points.length||!state.s.pins.length||!ok.length)){
    text('advice',!state.s.pins.length?'没有指定定位柱，当前只提供初稿参考。':!points.length?'请指定位号，生成支撑面后再检查。':issues[0]||baseline.reasons[0]||'请核对参数。');
    text('suggest','编辑初稿参数');$('suggest').onclick=()=>$('editDraft').click();

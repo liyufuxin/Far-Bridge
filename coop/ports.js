@@ -30,9 +30,9 @@ const FBPorts=(()=>{
    return {...q,side,rank,distance:round(distance[side])};
   }).sort((a,b)=>a.rank-b.rank||a.distance-b.distance||a.ref.localeCompare(b.ref));
  }
- function axis(pcb,sh,a){
+ function axis(pcb,sh,a,refs){
   D.portTag(a);
-  const q=anchors(pcb).find(o=>o.ref===a.ref);
+  const q=refs?refs.get(a.ref):anchors(pcb).find(o=>o.ref===a.ref);
   need(q,`未找到 ${a.ref} 的唯一顶面基准，请重新选择接口`);
   need(q.source===a.source,`${a.ref} 的基准类型已改变，请重新定位`);
   need(pcb.thickness>0&&Number.isFinite(sh.rules.PCB_TOL),'需要板厚和板厚公差才能定位窗口');
@@ -43,8 +43,8 @@ const FBPorts=(()=>{
   const {u,z}=axis(pcb,sh,a),du=a.w/2+a.gap+a.tol,dz=a.h/2+a.gap+a.tol+sh.rules.PCB_TOL;
   return {...a,box:[u-du,u+du,z-dz,z+dz].map(round)};
  }
- function inspect(pcb,sh){
-  const a=sh.port,[l,r,b,t]=a.box,o=P.outer(sh),i='LRBT'.indexOf(a.side),axisId=horizontal(a)?0:1;
+ function one(pcb,sh,a,refs){
+  const [l,r,b,t]=a.box,o=P.outer(sh),i='LRBT'.indexOf(a.side),axisId=horizontal(a)?0:1;
   const outside=round(o.bounds[i]),inside=round(sh.bounds[i]),start=axisId*2;
   const low=Math.max(o.bounds[start]+o.radius,sh.bounds[start]+sh.radius),high=Math.min(o.bounds[start+1]-o.radius,sh.bounds[start+1]-sh.radius);
   const land=round(Math.min(l-low,high-r,b,a.wall-t)),cut=land>.002;
@@ -53,7 +53,7 @@ const FBPorts=(()=>{
   if(!cut)bad.push('窗口触及圆角、底面或墙顶，请调整位置或壁高');
   else if(round(land-a.tol)<a.web)bad.push('窗口四周留边不足');
   let anchor;
-  try{anchor=axis(pcb,sh,a)}catch(e){bad.push(e.message);if(bad.length===1)result.ok=null;return result}
+  try{anchor=axis(pcb,sh,a,refs)}catch(e){bad.push(e.message);if(bad.length===1)result.ok=null;return result}
   const {x,y,u,z}=anchor;
   // Worst case in both directions. PCB thickness tolerance is independent of the
   // lateral/vertical registration allowance supplied by the user.
@@ -67,11 +67,49 @@ const FBPorts=(()=>{
   if(reach<0)bad.push('端面内缩过深，插头可能无法插到底');
   return {...result,anchor,du,dz,along,vertical,offset,reach,ok:!bad.length};
  }
+ // Each window can shift independently by +/-tol on both axes. Common
+ // PCB thickness variation moves mating targets, not the machined windows.
+ function separation(a,b){
+  need(a.side===b.side,'只能比较同一侧壁的两处开孔');
+  const distance=k=>round(Math.max(0,a.box[k]-b.box[k+1],b.box[k]-a.box[k+1]));
+  const du=distance(0),dz=distance(2),tol=round(a.tol+b.tol),goal=Math.max(a.web,b.web);
+  const nominal=round(Math.hypot(du,dz)),worst=round(Math.hypot(Math.max(0,du-tol),Math.max(0,dz-tol)));
+  const overlap=[0,2].every(k=>a.box[k]<b.box[k+1]&&b.box[k]<a.box[k+1]);
+  const why=overlap?'开孔重叠':!nominal?'开孔相切':!worst?'计入偏差后可能相接或重叠':worst<goal?'隔墙留量不足':'';
+  return {refs:[a.ref,b.ref],side:a.side,du,dz,tol,nominal,worst,goal,shortfall:round(Math.max(0,goal-worst)),ok:!why,why};
+ }
+ const items=result=>result?.items||(result?[result]:[]);
+ const needsReview=(a,review)=>a.mode==='user'&&(review===true||Array.isArray(review)&&review.includes(a.ref));
+ function inspect(pcb,sh,review=false){
+  const ports=D.windows(sh),refs=new Map(anchors(pcb).map(a=>[a.ref,a]));
+  const all=ports.map(a=>{
+   const v=one(pcb,sh,a,refs);
+   if(needsReview(a,review)){
+    if(v.ok)v.ok=null;
+    v.issues.push('请编辑参数，核对当前板图的接口位号、方向与尺寸');v.pending=true;
+   }
+   return v;
+  });
+  if(all.length<2)return all[0];
+  const issues=all.flatMap(x=>x.issues.map(t=>x.ref+' · '+t)),pairs=[];
+  for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){
+   if(ports[i].side!==ports[j].side)continue;
+   const pair=separation(ports[i],ports[j]);pairs.push(pair);
+   if(pair.ok)continue;
+   const reason=`${pair.refs.join(' / ')} · ${pair.why}，最坏 ${pair.worst.toFixed(3)} mm，要求 ≥ ${pair.goal.toFixed(3)} mm`;
+   issues.push(reason);
+   for(const k of [i,j]){all[k].ok=false;all[k].issues.push(reason);if(!pair.nominal)all[k].cut=false}
+  }
+  const ok=all.some(x=>x.ok===false)?false:all.some(x=>x.ok===null)?null:true;
+  return {items:all,pairs,issues,ok};
+ }
  function apply(sh,port){
-  if(port){sh.port=port;sh.rules.HAS_PORT=1}
+  const all=Array.isArray(port)?port:port?[port]:[];D.validatePorts(all);
+  if(all.length){sh.port=all[0];sh.rules.HAS_PORT=all.length}
   else{delete sh.port;delete sh.rules.HAS_PORT}
+  if(all.length>1)sh.extraPorts=all.slice(1);else delete sh.extraPorts;
   return sh;
  }
- return {spec,sides,defaults,anchors,align,inspect,axis,apply,horizontal};
+ return {spec,sides,defaults,anchors,align,inspect,axis,apply,horizontal,items,separation,needsReview};
 })();
 if(typeof module!=='undefined')module.exports=FBPorts;

@@ -4,7 +4,31 @@ const portSource=(a,review)=>(a.mode==='trial'?'演示假设，未采用厂商�
 const portSide=a=>FBPorts.horizontal(a)?'X':'Y';
 const movedWindow=(a,x,z)=>({...a,box:a.box.map((u,i)=>fbCaseCAD.round(u+(i<2?x:z)))});
 const portKeys=Object.keys(FBPorts.spec);
-let portRefs=[],usingTrial=false;
+let portRefs=[],usingTrial=false,editing=null;
+const portsNow=()=>fbCaseCAD.windows(state.s);
+const activePort=()=>portsNow().find(a=>a.ref===state.activeRef)||state.s.port;
+const portResult=ref=>FBPorts.items(selected.r.port).find(v=>v.ref===ref);
+function pendingWindows(s,review){
+ const refs=fbCaseCAD.windows(s).filter(a=>FBPorts.needsReview(a,review)).map(a=>a.ref);
+ return refs.length?refs:false;
+}
+function nextWindows(a,old){
+ const list=portsNow().flatMap(p=>p.ref===old?.ref?(a?[a]:[]):[p]);
+ if(!old&&a)list.push(a);
+ if(a&&old&&$('portDialog').open&&$('editShared').checked)return list.map(p=>({...p,seat:a.seat,wall:a.wall}));
+ return list;
+}
+function focusPort(ref){
+ state.activeRef=ref;example={...example,activeRef:ref};renderPort();
+ if(view==='solid')model.front();
+}
+function sharedFields(){
+ const lock=!$('sharedDimensions').hidden&&!$('editShared').checked;
+ for(const key of ['seat','wall']){
+  const field=$('port-'+key);field.disabled=lock;
+  if(lock)field.value=state.s.port[key];
+ }
+}
 for(const [i,k] of portKeys.entries()){
  const label=document.createElement('label'),field=document.createElement('input');
  label.className='field';label.textContent=FBPorts.spec[k][0];field.type='number';field.step='any';field.id='port-'+k;
@@ -22,8 +46,8 @@ function portParams(keep=false){
  if(!usingTrial&&a.mode==='trial')throw Error('请核对方向、基准、尺寸和高级参数，或明确选择演示假设。');
  const aligned=FBPorts.align(example.pcb,state.s,a);
  if(keep){
-  if(!state.s.port||side!==state.s.port.side)throw Error('保留原窗口时不能换侧壁。');
-  return {...a,box:[...state.s.port.box]};
+  if(!editing||side!==editing.side)throw Error('保留原窗口时不能换侧壁。');
+  return {...a,box:[...editing.box]};
  }
  const d=[$('portU').valueAsNumber,$('portZ').valueAsNumber];
  if(!d.every(n=>Number.isFinite(n)&&Math.abs(n)<=200))throw Error('请填写 ±200 mm 范围内的开孔偏移。');
@@ -35,25 +59,36 @@ function previewPort(){
  const draw=keep=>{
   const btn=$(keep?'portKeep':'portApply');btn.disabled=true;
   const a=portParams(keep),[l,r,b,t]=a.box;
-  fbCaseCAD.write({...state.s,port:a,rules:{...state.s.rules,HAS_PORT:1}});
+  fbCaseCAD.write(FBPorts.apply({...state.s,rules:{...state.s.rules}},nextWindows(a,editing)));
   btn.disabled=false;
   if(!keep){text('portPreview',`${a.mode==='trial'?'演示假设 · 非实测':'用户核对'}　新窗口 ${fmt(r-l,2)} × ${fmt(t-b,2)} mm　·　中心 ${portSide(a)} ${fmt((l+r)/2)}，Z ${fmt((b+t)/2)}`);$('portPreview').className=''}
  };
  try{draw(false)}catch(e){text('portPreview',e.message);$('portPreview').className='fail'}
  try{draw(true)}catch{}
 }
-function fillPort(a){
+function fillPort(a,review=false){
  for(const k of portKeys)$('port-'+k).value=a?.[k]??'';
  $('portU').value=$('portZ').value=0;
- if(a?.box){try{
+ // A reviewed drawing can be from a different board. Keep its rectangle
+ // only through the explicit Keep action. Recalculate starts at the new axis.
+ $('portReview').hidden=!review;
+ if(review){
+  const [l,r,b,t]=a.box;
+  text('portReview',`原孔中心 ${portSide(a)} ${fmt((l+r)/2)}，Z ${fmt((b+t)/2)} mm。「只复核原窗口」保持图纸原位和尺寸。「重算窗口」默认按当前板图轴心重新开孔。`);
+ }
+ if(a?.box&&!review){try{
   const v=FBPorts.axis(example.pcb,state.s,a),[l,r,b,t]=a.box;
   $('portU').value=fbCaseCAD.round((l+r)/2-v.u);$('portZ').value=fbCaseCAD.round((b+t)/2-v.z);
  }catch{}}
- $('portConfirm').checked=a?.mode==='user';usingTrial=a?.mode==='trial';previewPort();
+ $('portConfirm').checked=!review&&a?.mode==='user';usingTrial=a?.mode==='trial';sharedFields();previewPort();
 }
-function openPort(){
+function openPort(add=false){
  if(!state)return;
- const a=state.s.port,ref=$('portRef');portRefs=FBPorts.anchors(example.pcb);
+ const a=editing=add?null:activePort(),ref=$('portRef'),others=portsNow().filter(p=>p!==a);
+ const taken=new Set(others.map(p=>p.ref.toUpperCase()));
+ portRefs=FBPorts.anchors(example.pcb).filter(p=>!taken.has(p.ref.toUpperCase()));
+ $('sharedDimensions').hidden=!others.length;$('editShared').checked=false;$('editShared').disabled=!a;
+ text('portHead',a?`编辑 ${a.ref} 的侧壁开孔`:'添加侧壁开孔');
  ref.replaceChildren(...portRefs.map(q=>new Option(q.ref+' · '+(q.title||(q.source==='origin'?'元件原点':'焊盘基准')),q.ref)));
  if(a){
   if(!portRefs.some(q=>q.ref===a.ref&&q.source===a.source))ref.prepend(new Option('请重新选择基准',''));
@@ -62,7 +97,7 @@ function openPort(){
  $('portSide').value=a?.side||portRefs[0]?.side||'B';$('portMore').open=false;
  $('portRemove').hidden=$('portKeep').hidden=!a;
  text('portApply',a?'重算窗口并复核':'生成开孔并复核');
- fillPort(state.opts.reviewWindow?{...a,mode:'review'}:a||(example.id!=='import'?{...FBPorts.defaults,mode:'trial'}:null));
+ fillPort(a||(example.id!=='import'?{...FBPorts.defaults,mode:'trial'}:null),a&&FBPorts.needsReview(a,state.opts.reviewWindow));
  $('portDialog').showModal();$('portDialog').scrollTop=0;
 }
 $('portDialog').oninput=e=>{
@@ -70,26 +105,31 @@ $('portDialog').oninput=e=>{
   $('portSide').value=portRefs.find(o=>o.ref===e.target.value)?.side||'B';
   $('portU').value=$('portZ').value=0;
  }
+ if(e.target===$('editShared'))sharedFields();
  if(e.target!==$('portConfirm'))$('portConfirm').checked=false;
  previewPort();
 };
 $('portTrial').onclick=()=>fillPort({...FBPorts.defaults,mode:'trial'});
-$('portCancel').onclick=()=>$('portDialog').close();$('portOpen').onclick=$('portEdit').onclick=openPort;
+$('portCancel').onclick=()=>$('portDialog').close();$('portOpen').onclick=$('portEdit').onclick=()=>openPort();
+$('portAdd').onclick=()=>openPort(true);
 function changePort(a,confirmed=false){
  if(!state)return;
- if($('portDialog').open)$('portDialog').close();
+ const dialog=$('portDialog'),old=dialog.open?editing:activePort();
+ const list=nextWindows(a,old),sharedChanged=a&&old&&(a.seat!==old.seat||a.wall!==old.wall);
+ const review=list.filter(p=>p.mode==='user'&&!(confirmed&&p.ref===a?.ref)&&(sharedChanged||FBPorts.needsReview(p,state.opts.reviewWindow))).map(p=>p.ref);
+ if(dialog.open)dialog.close();$('editShared').checked=false;
  const keep=step<0?selected:null;
- leaveGuide();returnTo=null;example={...example,portOverride:a,reviewWindow:!!a&&!!example.reviewWindow&&!confirmed};view='solid';
- if(!a)model.reset();compute('port',keep);
+ leaveGuide();returnTo=null;example={...example,activeRef:a?.ref||list[0]?.ref,portOverride:list.length?list:null,reviewWindow:review.length?review:false};view='solid';
+ if(!list.length)model.reset();compute('port',keep);
 }
 for(const id of ['portApply','portKeep'])$(id).onclick=()=>{try{changePort(portParams(id==='portKeep'),true)}catch(e){text('portPreview',e.message)}};
 $('portRemove').onclick=()=>changePort(null);
 $('portAlign').onclick=()=>{
- const a=state.s.port,p=selected.r.port;
+ const a=activePort(),p=portResult(a.ref);
  if(p.anchor)changePort(movedWindow(a,p.du,p.dz));else openPort();
 };
 $('portOffset').onclick=()=>{
- const a=state.s.port,p=selected.r.port;
+ const a=activePort(),p=portResult(a.ref);
  if(p.anchor)changePort(movedWindow(a,p.du+2,p.dz));
 };
 // Local coordinates increase along +X or +Y even when viewed from the rear.
@@ -103,13 +143,45 @@ function portSVG(a,v){
  const shape=v.anchor?rect(x,y,w,h,'fill="#c5e3f9" stroke="#1566a8" stroke-width="1.5"')+rect(x,y,w,h,'mask="url(#portMask)" fill="#ed935f"')+`<path d="M22 ${Y(z)}H414 M${X(u)} 30V175" stroke="#2978b2" stroke-dasharray="6 4"/><circle cx="${X(u)}" cy="${Y(z)}" r="3.3" fill="#165f9b"/>`:'';
  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 436 216" role="img" aria-label="孔口与插头的名义位置，橙色代表名义干涉"><defs><mask id="portMask" maskUnits="userSpaceOnUse" x="0" y="0" width="436" height="216"><rect width="436" height="216" fill="white"/>${rect(l,b,r-l,t-b,'fill="black"')}</mask></defs><rect x="8" y="28" width="420" height="151" rx="5" fill="#dce5ed"/>${window}${shape}${label(218,18,`窗口 ${fmt(r-l,2)} × ${fmt(t-b,2)} mm　·　+${portSide(a)} →　+Z ↑`)}${label(218,203,v.anchor?`蓝色为插头包络　·　橙色为名义干涉`:'基准缺失，仅显示窗口')}</svg>`;
 }
+// Compare physical features separately from edited tolerances and review flags.
+function revisionDiff(plan){
+ const c=example.change,old=c.fixedWindows,now=portsNow(),geometry=[],parameters=[],unchanged=[];
+ const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ for(const ref of new Set([...old,...now].map(p=>p.ref))){
+  const a=old.find(v=>v.ref===ref),b=now.find(v=>v.ref===ref);
+  if(!a||!b)geometry.push(ref+(a?' 已移除':' 已新增'));
+  else{
+   if(a.side!==b.side||!eq(a.box,b.box))geometry.push(ref+' 改孔');else unchanged.push(ref);
+   if(fbCaseCAD.portTag(a)!==fbCaseCAD.portTag(b))parameters.push(ref);
+  }
+ }
+ if(old.length&&now.length&&(old[0].seat!==now[0].seat||old[0].wall!==now[0].wall))geometry.push('壳体高度条件改变');
+ if(state.opts.inset)geometry.push('内腔内移');
+ if(!eq(plan.proposal,c.initialProposal))geometry.push('内圆角、支撑或限位有调整');
+ const verdict=results=>Object.values(results).some(x=>x.ok===false)?'未通过':Object.values(results).some(x=>x.ok!==true)?'待核':'通过';
+ const original=verdict(c.initialResults),current=verdict(plan.r);
+ const description=[geometry.join('、')||'图纸几何未改',unchanged.length?unchanged.join('、')+' 孔位尺寸保留':'',parameters.length?parameters.join('、')+' 条件有变':''].filter(Boolean).join('，');
+ return {geometry,unchanged,parameters,original,current,summary:`换板时原壳${original}　→　当前方案${current}。${description}。`};
+}
 function renderPort(){
- const a=state.s.port,v=selected.r.port;
+ const a=activePort(),v=a&&portResult(a.ref);
  $('changePCB').disabled=$('portOpen').disabled=false;
- $('changeBar').hidden=!example.change; text('changeNote',example.change?.summary||'');
+ const diff=example.change?revisionDiff(selected):null;
+ $('changeBar').hidden=!diff;text('changeNote',(example.change?.summary||'')+(diff?.summary||''));
+ $('caseDiff').hidden=!diff;text('caseDiff',diff?.summary||'');
  text('portOpen',a?'编辑接口开孔':example.id==='import'?'添加接口开孔':'试试接口开孔');
  $('portResult').hidden=!a;
  if(!a)return;
+ state.activeRef=a.ref;
+ const all=FBPorts.items(selected.r.port);
+ $('portTabs').replaceChildren(...all.map(z=>{
+  const b=document.createElement('button');b.dataset.window=z.ref;b.setAttribute('aria-pressed',z===v);
+  b.textContent=`${z.ref} · ${z.ok===false?'风险':z.ok===null?'待核':'通过'}`;b.className=z.ok?'':'attention';
+  b.onclick=()=>focusPort(z.ref);return b;
+ }));
+ $('portAdd').disabled=all.length>=fbCaseCAD.maxPorts;
+ text('portAdd',$('portAdd').disabled?`已达 ${fbCaseCAD.maxPorts} 处上限`:'＋ 添加接口');
+ renderWeb(a);renderTwin();
  text('portTitle',`${a.ref}　·　${FBPorts.sides[a.side]}　/　开孔侧视`);
  $('portChart').innerHTML=portSVG(a,v);
  $('portStatus').className=v.ok?'pass':'fail';text('portStatus',v.ok?'当前包络可通过窗口':v.issues.join('。'));
@@ -124,11 +196,11 @@ function renderPort(){
  text('portHelp',hint.join('。'));
  $('portOffset').disabled=!v.anchor;text('portAlign',v.anchor?'重新对齐开孔':'重新选择基准');
  const dir=(n,k)=>Math.abs(n)<1e-7?'':(n>0?'+':'−')+k+' '+fmt(Math.abs(n))+' mm';
- const diff=[dir(v.du,portSide(a)),dir(v.dz,'Z')].filter(Boolean).join('，');
- text('portDiff',v.anchor?(diff?'接口轴心相对窗口偏向 '+diff+'。':'接口与窗口同心。')+`单边要求 ≥ ${a.gap} mm，位置偏差 ±${a.tol} mm，板厚偏差 ±${state.s.rules.PCB_TOL} mm。`:'请核对新版板图上的位号和基准类型。');
+ const offsetText=[dir(v.du,portSide(a)),dir(v.dz,'Z')].filter(Boolean).join('，');
+ text('portDiff',v.anchor?(offsetText?'接口轴心相对窗口偏向 '+offsetText+'。':'接口与窗口同心。')+`单边要求 ≥ ${a.gap} mm，位置偏差 ±${a.tol} mm，板厚偏差 ±${state.s.rules.PCB_TOL} mm。`:'请核对新版板图上的位号和基准类型。');
  const facts=[['横向最坏净距',v.along,v.along>=a.gap&&v.along>0],['竖向最坏净距',v.vertical,v.vertical>=a.gap&&v.vertical>0],['端面内缩',v.offset,true],['插入余量',v.reach,v.reach>=0],['最坏留边',v.land-a.tol,v.cut&&fbCaseCAD.round(v.land-a.tol)>=a.web]];
  $('portFacts').innerHTML=facts.map(([n,val,ok])=>`<div><small>${n}</small><b class="${ok?'':'fail'}">${fmt(val)}</b></div>`).join('');
- text('portOrigin',portSource(a,state.opts.reviewWindow)+` 单位 mm。净距为负表示相交。端面内缩为负表示伸出壳体。仅复核直插包络，未验证连接器实体与线缆。`);
+ text('portOrigin',portSource(a,v.pending)+` 单位 mm。净距为负表示相交。端面内缩为负表示伸出壳体。仅复核直插包络，未验证连接器实体与线缆。`);
 }
 // Freeze the exact selected DXF, including any solved supports, before reading a revision.
 $('changePCB').onclick=()=>{
@@ -138,7 +210,7 @@ $('changePCB').onclick=()=>{
 };
 $('cancelChange').onclick=()=>$('revisionDialog').close();
 $('revisionFile').onclick=()=>$('newPCB').click();$('revisionDir').onclick=()=>$('newDir').click();
-async function revise(input){
+async function revise(input,twin){
  if(!input.files.length||!state)return;
  const stamp=revision,dialog=$('revisionDialog');
  $('revisionDir').disabled=$('revisionFile').disabled=true;
@@ -147,16 +219,23 @@ async function revise(input){
   const e=await readPCB(f);if(stamp!==revision||!dialog.open)return;
   const src=selected.dxf,partial=!!state.opts.draft;
   const same=e.hash===example.hash&&(e.document?.number??1)===(example.document?.number??1);
-  const reviewWindow=state.s.port?.mode==='user'&&(!same||!!state.opts.reviewWindow);
+  const reviewWindow=pendingWindows(state.s,same?state.opts.reviewWindow:true);
   const opts={...(reviewWindow?{reviewWindow}:{}),inset:0,net:state.opts.net,minWall:state.opts.minWall,ref:state.opts.ref,...(partial?{draft:true}:{})};
   const next=FBSolve.run(e.pcb,src,opts,DATA.cfg.strategies);
   const describe=board=>`${fmt(board.width,2)} × ${fmt(board.height,2)} × ${fmt(board.thickness,2)} mm`;
   const prev=selected.r.port,now=next.baseline.r.port;
-  const change={before:example.boardFile,boardSHA256:example.hash,document:example.document||null,selected:selected.id,priorResults:selected.r,priorBoard:state.board,fixedWindow:state.s.port||null,initialResults:next.baseline.r};
+  const change={before:example.boardFile,boardSHA256:example.hash,document:example.document||null,selected:selected.id,priorResults:selected.r,priorBoard:state.board,fixedWindow:state.s.extraPorts?null:state.s.port||null,fixedWindows:portsNow(),initialProposal:next.baseline.proposal,initialResults:next.baseline.r};
   change.summary=`${same?'同一份输入复查':'换板复查'} · ${example.boardFile} → ${e.boardFile}　${describe(state.board)} → ${describe(next.board)}　安装孔 ${state.g.holes.length} → ${next.g.holes.length}。`;
-  if(now?.anchor&&prev?.anchor)change.summary+=`换板时 ${now.ref} 相对原窗口偏移 ${portSide(next.s.port)} ${fmt(now.du)} / Z ${fmt(now.dz)} mm。请核对型号及朝向。`;
+  change.moves=FBPorts.items(now).map(v=>{
+   const w=FBPorts.items(prev).find(a=>a.ref===v.ref);
+   return v.anchor&&w?.anchor?{ref:v.ref,axis:portSide(v),delta:fbCaseCAD.round(v.du-w.du),z:fbCaseCAD.round(v.dz-w.dz),depth:fbCaseCAD.round(v.offset-w.offset)}:{ref:v.ref,unknown:true};
+  });
+  if(change.moves.length){
+   const moves=change.moves.map(a=>a.unknown?`${a.ref} 基准待核`:a.delta||a.z||a.depth?`${a.ref} 移动 ${a.axis} ${fmt(a.delta)} / Z ${fmt(a.z)} mm${a.depth?'，内缩变化 '+fmt(a.depth)+' mm':''}`:`${a.ref} 原位`);
+   change.summary+='换板时 '+moves.join('，')+'。请核对型号及朝向。';
+  }
   const oldBoard=snapshot();
-  dialog.close();openBoard({...e,id:'import',label:'换板复查',shellFile:`原方案 · ${selected.label}.dxf`,src,history:[],ref:opts.ref,change,partial,oldBoard,reviewWindow});
+  dialog.close();openBoard({...e,twin,activeRef:state.activeRef,id:'import',label:'换板复查',shellFile:`原方案 · ${selected.label}.dxf`,src,history:[],ref:opts.ref,change,partial,oldBoard,reviewWindow});
   $('minWall').value=opts.minWall;view=now?'solid':'plan';compute('revision');
  }catch(e){text('revisionError','未换板，原工程已保留。'+e.message)}finally{$('revisionDir').disabled=$('revisionFile').disabled=false}
 }
@@ -165,3 +244,88 @@ $('goBack').onclick=()=>{
  if(!example?.oldBoard)return;
  returnTo=example.oldBoard;restore();$('toolbar').scrollIntoView({block:'start'});
 };
+// Magnified side view of the limiting pair. Draw actual box coordinates, not
+// toleranced edges. The short segment is the nearest nominal separation.
+function webSVG(pair,a,b){
+ const [l,r,m,t]=a.box,[L,R,M,T]=b.box,x0=Math.min(l,L),x1=Math.max(r,R),y0=Math.min(m,M),y1=Math.max(t,T);
+ const scale=Math.min(375/(x1-x0),74/(y1-y0)),X=x=>218+scale*(x-(x0+x1)/2),Y=z=>68-scale*(z-(y0+y1)/2);
+ const color=pair.ok?'#097565':'#b74720';
+ const rect=(q,active)=>{
+  const [x,u,y,v]=q.box;
+  return `<rect x="${X(x)}" y="${Y(v)}" width="${(u-x)*scale}" height="${(v-y)*scale}" fill="${active?'#eaf5ff':'white'}" fill-opacity=".9" stroke="${active?'#196aa7':'#637d93'}" stroke-width="1.5"/>`;
+ };
+ const closest=(l,r,L,R)=>r<L?[r,L]:R<l?[l,R]:Array(2).fill((Math.max(l,L)+Math.min(r,R))/2);
+ const [x,u]=closest(l,r,L,R).map(X),[y,v]=closest(m,t,M,T).map(Y),center=(x+u)/2;
+ const k=Math.min(343,Math.max(92,center));
+ const label=(x,z,s,c)=>`<text x="${x}" y="${z}" text-anchor="middle" font-size="13" fill="${c}">${esc(s)}</text>`;
+ return `<svg viewBox="0 0 436 141" role="img" aria-label="${a.ref} 和 ${b.ref} 开孔的名义间隔"><rect x="8" y="22" width="420" height="92" rx="5" fill="#dce5ed"/>${rect(b,false)}${rect(a,true)}<path d="M${k} 18L${center} ${(y+v)/2}" stroke="${color}" stroke-dasharray="3 3"/><path d="M${x} ${y}L${u} ${v}" stroke="${color}" stroke-width="4" stroke-linecap="round"/>${label(k,14,`名义间隔 ${fmt(pair.nominal)} mm`,color)}${label(218,134,`蓝框 ${a.ref}　·　灰框 ${b.ref}　·　+${portSide(a)} →`,'#415a71')}</svg>`;
+}
+function renderWeb(a){
+ const pairs=(selected.r.port.pairs||[]).filter(p=>p.refs.includes(a.ref)).sort((x,y)=>(x.worst-x.goal)-(y.worst-y.goal));
+ const panel=$('webPanel');panel.hidden=!pairs.length;if(!pairs.length)return;
+ const show=pair=>{
+  const b=portsNow().find(p=>p.ref!==a.ref&&pair.refs.includes(p.ref));
+  $('webChart').innerHTML=webSVG(pair,a,b);
+  text('webTitle',`${a.ref} 与 ${b.ref}　·　最坏隔墙 ${fmt(pair.worst)} mm　${pair.ok?'满足要求':`还差 ${fmt(pair.shortfall)} mm`}`);
+  $('webTitle').className=pair.ok?'pass':'fail';
+  text('webDetail',`两孔位置偏差分别为 ±${a.tol} 和 ±${b.tol} mm。沿边与竖向分别扣除 ${fmt(pair.tol)} mm 后取最短距离，要求 ≥ ${fmt(pair.goal)} mm。`);
+  const x=portResult(a.ref),y=portResult(b.ref);
+  let advice='';
+  $('pcbBrief').hidden=true;$('pcbBrief').open=false;$('pcbTask').value='';text('copyStatus','');
+  if(!pair.ok){
+   if(pair.dz===0&&x.anchor&&y.anchor&&!x.du&&!y.du&&!x.dz&&!y.dz&&!x.pending&&!y.pending&&x.land>a.tol&&y.land>b.tol){
+    const min=(a.box[1]-a.box[0]+b.box[1]-b.box[0])/2+pair.tol+pair.goal;
+    const pitch=Math.abs(x.anchor.u-y.anchor.u),goal=Math.ceil(fbCaseCAD.round(min*1000))/1000;
+    const assumptions=[a,b].some(q=>q.mode==='trial')?'本次为演示假设，不能用于生产。':'下列数据由使用者提供，未做实物验证。';
+    const axis=portSide(a),dir=x.anchor.u<y.anchor.u?'−':'+';
+    const detail=[a,b].map(q=>`${q.ref} 开孔宽 ${fbCaseCAD.round(q.box[1]-q.box[0])} mm，位置偏差 ±${q.tol} mm，沿边修正 ${q.shift} mm，基准为${q.source==='origin'?'元件原点':'顶层焊盘中心外接框中点'}`).join('。');
+    $('pcbBrief').hidden=false;
+    $('pcbTask').value=[`请先在 PCB 副本评估 ${a.ref} 与 ${b.ref} 的间距，保留原工程。${assumptions}`,
+     `两接口朝${FBPorts.sides[a.side]}，沿 +${axis} 量轴距。${detail}。`,
+     `两孔已对齐接口，最坏隔墙 ${pair.worst} mm，要求至少 ${pair.goal} mm。保持孔宽与高度位置，轴距从 ${fbCaseCAD.round(pitch)} mm 增至至少 ${goal} mm。`,
+     `先评估保持 ${b.ref} 原位、将 ${a.ref} 整个封装沿 ${dir}${axis} 移动至少 ${fbCaseCAD.round(goal-pitch)} mm 的可行性。保持板框、安装孔、其他接口与网络关系不变，不得只挪焊盘。`,
+     '核对封装朝向、周围器件、布线与铜皮，无法确认时列出缺失信息。先给出方案等我确认。改版后重新运行 EDA 设计规则检查，并用新版 PCB 回到 Far Bridge 对齐开孔、复查整套条件。'].join('\n');
+    advice=`保持孔宽和高度位置不变，两孔对齐时轴距至少 ${fmt(goal)} mm，当前 ${fmt(pitch)} mm。请在 PCB 上拉开接口，再用新版板图复查。`;
+   }else advice='请核对两孔位置与尺寸。先检查插接轴心，再复核隔墙。';
+  }
+  text('webAdvice',advice);
+  $('webOthers').replaceChildren(...(pairs.length<2?[]:pairs.map(p=>{
+   const button=document.createElement('button');button.setAttribute('aria-pressed',pair===p);button.textContent=`与 ${p.refs.find(r=>r!==a.ref)} · ${fmt(p.worst)} mm${p.ok?'':' 未过'}`;button.onclick=()=>show(p);return button;
+  })));
+ };
+ show(pairs[0]);
+}
+$('copyPCB').onclick=async()=>{
+ const field=$('pcbTask'),ticket=revision;
+ try{await navigator.clipboard.writeText(field.value);if(ticket===revision)text('copyStatus','已复制，请粘贴到画板对话中。')}
+ catch{if(ticket===revision){field.focus();field.select();text('copyStatus','已选中文字，请按 Ctrl+C。')}}
+};
+// Feed the embedded test boards through the regular parser and revision path.
+const twinFile=i=>new File([DATA.twin.cards[i].data],DATA.twin.cards[i].boardFile);
+$('twinDemo').onclick=async()=>{
+ const stamp=revision;
+ try{
+  const e=await readPCB(twinFile(0));if(stamp!==revision)return;
+  openBoard({...e,twin:0,id:'import',label:'双接口机械测试',shellFile:'双接口-A.dxf',src:DATA.twin.src,ref:'RV1',history:[]});
+  $('minWall').value=1;view='solid';compute('port');
+ }catch(e){alertUser(e)}
+};
+function renderTwin(){
+ const i=example.twin,btn=$('twinNext');$('twinBar').hidden=i==null;if(i==null)return;
+ const j=portResult('J1'),other=portResult('J3'),pair=selected.r.port.pairs?.find(p=>p.refs.includes('J1')&&p.refs.includes('J3'));
+ const advance=n=>{
+  $('changePCB').click();revise({files:[twinFile(n)]},n);
+ };
+ const action=(name,fn)=>{text('twinNext',name);btn.hidden=false;btn.onclick=fn};
+ const tip=t=>text('twinTip',`模拟改版 ${'ABC'[i]}　·　仅机械测试，禁止生产。${t}`);
+ btn.hidden=true;
+ if(!j||!other||!pair||!j.anchor||!other.anchor||other.du||other.dz||portsNow().length!==2){tip('已修改测试条件，可点顶部「双接口改版」重新开始。');return}
+ if(!i){tip('先保留这两个开孔，看看 J1 向右移动 2 mm 后会怎样。');action('换到 B 版 →',()=>advance(1))}
+ else if(j.du||j.dz){
+  tip(`J1 与当前孔口错位。只对齐 J1，再看两个孔之间还剩多少材料。`);
+  action('只对齐 J1',()=>{focusPort('J1');$('portAlign').click()});
+ }else if(i===1&&!pair.ok){
+  tip('对齐后隔墙仍不足。C 版把板上的 J1 向左回移 0.2 mm，J3 保持原位。');action('换到 C 版 →',()=>advance(2));
+ }else if(selected.pass)tip('当前条件下两孔及隔墙均通过。可保存报告或返回换板前对照。');
+ else tip('请查看下方未满足的条件。');
+}

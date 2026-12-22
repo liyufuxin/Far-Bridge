@@ -1,7 +1,8 @@
 'use strict';
 const {read,sha,examples,historical,cfg}=require('./fixtures.cjs'),fs=require('node:fs'),path=require('node:path');
 const lib=['outline','pour-geometry','copper','formats','pro-project','bundle','dxf-base','case-dxf','case-mate','case-task'].map(name=>read('../'+name+'.js')).concat(read('engine.js'),read('ports.js'),read('check.js'),read('draft.js'),read('raster.js'),read('structure.js'),read('section.js')).join('\n');
-const data={cfg,archive:historical.map(({src,shellFile,history})=>({src,shellFile,history:history.map(({id,vendor,raw})=>({id,vendor,raw}))})),examples:examples.map(e=>({...e,pcb:Object.fromEntries(['outline','mounting','lines','vias','mountingRefs','thickness','omitted','format','cutouts','pads','skipped','layers','pours','filled'].map(k=>[k,e.pcb[k]])),history:e.history.map(({id,vendor,raw})=>({id,vendor,raw}))}))};
+const twin=require('./port-fixtures.cjs').twins();
+const data={cfg,twin:{cards:twin.cards,src:twin.src},archive:historical.map(({src,shellFile,history})=>({src,shellFile,history:history.map(({id,vendor,raw})=>({id,vendor,raw}))})),examples:examples.map(e=>({...e,pcb:Object.fromEntries(['outline','mounting','lines','vias','mountingRefs','thickness','omitted','format','cutouts','pads','skipped','layers','pours','filled'].map(k=>[k,e.pcb[k]])),history:e.history.map(({id,vendor,raw})=>({id,vendor,raw}))}))};
 const replace={STYLE:read('style.css'),LIBS:lib,APP:[read('app.js'),read('draft-ui.js'),read('ports-ui.js'),read('guide.js')].join('\n'),BRAND:read('brand.svg').trim(),DATA:JSON.stringify(data).replaceAll('<','\\u003c')};
 const html=read('index.html').replace(/__(STYLE|LIBS|APP|BRAND|DATA)__/g,(_,k)=>replace[k]).replaceAll('\r\n','\n');
 const out=path.resolve(process.argv[2]||path.join(__dirname,'dist'));
@@ -60,6 +61,15 @@ write('接口开孔/如何复现.txt',`用两块板验证同一个窗口 · ${cf
 
 警告：改版文件是合成的机械测试副本。只将 J1 的十个焊盘中心沿 +X 平移 2 mm，未更新电气走线。严禁生产。插头、支撑高度、侧壁、偏差等为演示假设。
 `);
+const steps=twin.steps.map((s,i)=>{
+ const p=s.baseline;assert.deepEqual(s.reread(p.dxf).r,p.r);
+ assert.equal(p.pass,[true,false,false,false,true][i]);
+ return {stage:['A 原壳','B 保留原壳','B 只对齐 J1','C 保留 B 改孔图','C 只对齐 J1'][i],windows:require('../case-dxf').windows(s.s),pass:p.pass,port:p.r.port,sha256:sha(p.dxf)};
+});
+for(const {boardFile,data} of twin.cards)write('双接口改版/'+boardFile,data);
+write('双接口改版/双接口-A.dxf',twin.src);
+write('双接口改版/双接口-C-对齐后.dxf',twin.steps[4].input);
+write('双接口改版/逐步复核.json',{version:cfg.version,unit:'mm',notice:'模拟夹具，非电气设计。禁止投产。',boards:twin.cards.map(({data,...q})=>q),conditions:twin.opts,steps});
 write('先读我.txt',`Far Bridge ${cfg.version}  |  板壳协同 · 离线体验
 
 解压后双击 ${name}，用 Edge 或 Chrome 打开。只体验演示也可以单独复制这份 HTML，无需联网、安装或注册。
@@ -69,8 +79,12 @@ write('先读我.txt',`Far Bridge ${cfg.version}  |  板壳协同 · 离线体�
 第三步切到「只看底壳」，点图下的「修改前」和「多留支撑面」，观察支撑筋给哪些位置让了路。橙色直柱定位，四角的绿色小台托板，中间的筋支撑按键或旋钮。四个小台也参与避让检查。选「支撑筋」可以对照走线与过孔。
 拖动 3D 模型可旋转，滚轮缩放，Shift 拖动平移，双击复位。键盘方向键、加减号和 Home 也可操作。
 
+试试「双接口改版」
+点击页面顶部「双接口改版」，按蓝色提示换到 B 版，点「只对齐 J1」。J1 和 J3 都已对正，但隔墙名义值 0.700 mm，两孔各向对方偏移 0.100 mm 后，最坏只有 0.500 mm，比要求少 0.100 mm。展开「给画板 AI 的改版要求」可查看建议轴距和改图约束，复制前请自行核对。此操作仅复制文字。换到 C 版，再次对齐 J1，最坏隔墙恢复到 0.700 mm。点 J3 可以核对它的窗口始终未动。每一步都能保存报告，点「返回换板前」逐次回退。
+也可在「检查我的工程」选择双接口改版目录下 A 版 PCB 与双接口-A.dxf，最小壁厚填 1，支撑目标 RV1。按「换新版 PCB 复查」依次选 B、C，分别对齐 J1。A 版用 FB-02C 的 J1 顶层焊盘沿 +X 复制 12.5 mm、清空网络并标作 J3。B / C 仅将 J1 焊盘相对 A 版平移 2 / 1.8 mm。走线未更新。三板均为机械测试副本，禁止生产。插头尺寸、公差与 0.600 mm 留边均为演示假设。
+
 接口对位
-在示例板旁点「试试接口开孔」和「生成开孔并复核」。先点「试一下错开 2 mm」，再点「重新对齐开孔」。蓝色代表插头名义包络，橙色表示相交部分。最坏净距还计入偏差。只检查一个顶面基准对应的侧壁矩形开孔和直插所需深度。演示假设不来自厂商或实测。自有工程请核对图纸或实测数据、朝向、轴心和基准。点「只复核原窗口」保持尺寸与位置，点「重算窗口并复核」按输入值重新开孔。FB_PORT 侧视图里的闭合矩形和参数文字均须保留。
+在示例板旁点「试试接口开孔」和「生成开孔并复核」。先点「试一下错开 2 mm」，再点「重新对齐开孔」。蓝色代表插头名义包络，橙色表示相交部分。最坏净距还计入偏差。使用「添加接口」可检查最多 16 个顶面基准对应的开孔。切换位号即可编辑本孔、查看隔墙、定位或移除。用户尺寸导入或换板后请逐项核对。演示假设不来自厂商或实测。自有工程请核对图纸或实测数据、朝向、轴心和基准。点「只复核原窗口」保持尺寸与位置，点「重算窗口并复核」按输入值重新开孔。FB_PORT、FB_PORT_02 等侧视图层的闭合矩形和参数文字均须保留。不同侧壁分别检查，不推断跨角干涉。
 换板前选好一份方案，点「换新版 PCB 复查」读取新板并按现有底壳复算。包内「接口开孔」文件夹提供复现步骤和模拟改版板图，走线未随焊盘移动，严禁投产。
 
 查看装配剖面与限位
@@ -87,4 +101,4 @@ write('先读我.txt',`Far Bridge ${cfg.version}  |  板壳协同 · 离线体�
 两套底壳均为演示设计。ESP32 略过 18 项未支持图元，RV1 取三个顶层焊盘中心外接框的中点作为假定支撑位置。台肩特例需从「检查我的工程」单独打开。旧图有台肩圆角，七家历史答复来自 2.0.0，未新增厂商实测。
 `.replace(/\r?\n/g,'\r\n'));
 fs.writeFileSync(path.join(out,'SHA256.txt'),manifest.sort().map(n=>sha(fs.readFileSync(path.join(out,n)))+'  '+n+'\n').join(''));
-console.log(`${manifest.length} verified files, ${trials.length} presets, ${trials.reduce((n,t)=>n+t.reread,0)} standard DXF round trips, 2 window round trips, 1 shifted fixture`);
+console.log(`${manifest.length} verified files, ${trials.length} presets, ${trials.reduce((n,t)=>n+t.reread,0)} standard DXF round trips, 2 single-window and 5 twin-window round trips`);

@@ -66,7 +66,7 @@ $('makeDraft').onclick=()=>{
  if(!draftBoard)return;
  try{
   const o=draftOptions(),{pcb,hash,boardFile,document:doc}=draftBoard,{src,draft}=FBDraft.generate(pcb,o);
-  openBoard({id:'import',label:'本机生成初稿',...(draftBoard.portOverride?{portOverride:draftBoard.portOverride}:{}),shellFile:'底壳初稿.dxf',boardFile,document:doc,hash,pcb,src,draft,pads:draft.pads,ref:o.ref,history:[]});
+  openBoard({id:'import',label:'本机生成初稿',...(draftBoard.portOverride?{portOverride:draftBoard.portOverride,activeRef:draftBoard.activeRef,reviewWindow:draftBoard.reviewWindow}:{}),shellFile:'底壳初稿.dxf',boardFile,document:doc,hash,pcb,src,draft,pads:draft.pads,ref:o.ref,history:[]});
   $('toolbar').scrollIntoView({block:'start'});
  }catch(err){$('moreDraft').open=true;text('draftError',err.message)}
 };

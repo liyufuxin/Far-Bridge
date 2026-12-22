@@ -19,11 +19,13 @@ async function measure(){
   });
   await page.goto(pathToFileURL(path.resolve(file)).href);
   await page.waitForSelector('#guide:visible');const stats=[];
-  for(const i of [0,1]){
-   if(i){await page.click('#tour');await page.waitForSelector('#guide:visible');await page.click('[data-board="1"]');await page.waitForSelector('#guide:visible')}
-   await page.click('#next');await page.click('#next');await page.waitForSelector('#model:visible');
-   for(const [pose,enlarge] of [['split',0],['join',3],['case',0]]){
-    if(pose==='case'){
+  for(const i of [0,1,2]){
+   if(i===2){await page.click('#twinDemo');await page.waitForSelector('#twinBar:visible')}
+   if(i===1){await page.click('#tour');await page.waitForSelector('#guide:visible');await page.click('[data-board="1"]');await page.waitForSelector('#guide:visible')}
+   if(i!==2){await page.click('#next');await page.click('#next')}await page.waitForSelector('#model:visible');
+   for(const [pose,enlarge] of i===2?[['case',0]]:[['split',0],['join',3],['case',0]]){
+    if(i===2)assert(await page.evaluate(()=>selected.r.port.items.filter(a=>a.cut).length===2));
+    else if(pose==='case'){
      await page.click('#portOpen');await page.click('#portApply');await page.waitForSelector('#portResult:visible');
      assert(await page.evaluate(()=>selected.r.port.cut&&selected.r.port.ok));
     }
@@ -37,7 +39,7 @@ async function measure(){
     for(let j=1;j<=N;j++)await page.mouse.move(cx-208+j*416/N,cy+96*Math.sin(j*2*Math.PI/N));
     const timings=await page.evaluate(()=>window.samples.slice());await page.mouse.up();
     assert(timings.length>20);const sample=timings.slice(6),cost=sample.map(q=>q[1]),dt=sample.slice(1).map(([t],j)=>t-sample[j][0]);
-    const item={board:i?'fan':'esp',pose,zoom:1.25**enlarge,canvas:[box.width,box.height],frames:cost.length,bufferWidths:[...new Set(sample.map(q=>q[2]))],medianMs:quantile(cost,.5),p95Ms:quantile(cost,.95),over16ms:cost.filter(t=>t>16.67).length,intervalMedianMs:quantile(dt,.5),intervalP95Ms:quantile(dt,.95)};
+    const item={board:['esp','fan','twin'][i],pose,zoom:1.25**enlarge,canvas:[box.width,box.height],frames:cost.length,bufferWidths:[...new Set(sample.map(q=>q[2]))],medianMs:quantile(cost,.5),p95Ms:quantile(cost,.95),over16ms:cost.filter(t=>t>16.67).length,intervalMedianMs:quantile(dt,.5),intervalP95Ms:quantile(dt,.95)};
     console.log(channel,item);stats.push(item);
    }
   }

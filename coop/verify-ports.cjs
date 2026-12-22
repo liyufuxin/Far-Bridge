@@ -66,3 +66,60 @@ for(const bad of [{skipped:undefined},{skipped:1},{omitted:{arc:1}},{layers:[{id
 const hole={x:43,y:15,r:1,id:'TEST'},broken=test({...smd,mounting:[...smd.mounting,hole]},d.src,confirmed);
 assert.equal(broken.baseline.r.rib.supported,false);assert(!broken.candidates.some(q=>q.pass));
 console.log('OK: 4 real mesh openings, port constraints, DXF edits, changed PCB, missing and ambiguous references, confirmed top-only board and obstructed support');
+
+// Multi-window mech-only fixture and review lock.
+const twin=require('./port-fixtures.cjs').twins(),[a0,b0,b1,c0,c1]=twin.steps;
+const checks=twin.steps.map(s=>s.baseline.r.port);
+assert.deepEqual(twin.steps.map(x=>x.baseline.pass),[true,false,false,false,true]);
+assert.deepEqual(checks.map(p=>p.items[0].du),[0,2,0,-.2,0]);
+assert.deepEqual(checks.map(p=>p.pairs[0].worst),[2.5,2.5,.5,.5,.7]);
+assert.deepEqual(checks.map(p=>p.pairs[0].shortfall),[0,0,.1,.1,0]);
+assert.equal(b1.baseline.r.port.items.filter(a=>a.along===.2).length,2);
+assert(b1.candidates.every(p=>!p.pass));assert.equal(b1.proposal(JSON.stringify(b1.baseline.proposal)).pass,false);
+for(const x of twin.steps){
+ assert.deepEqual(x.reread(x.input).r,x.baseline.r);assert.deepEqual(x.s.extraPorts,a0.s.extraPorts);
+ assert.equal(x.s.rules.HAS_PORT,2);assert.equal(x.s.entities.FB_PORT_02.length,2);
+}
+for(const [before,after] of [['HAS_PORT=2','HAS_PORT=1'],['HAS_PORT=2','HAS_PORT=2.1'],['FBP1|J3','FBP1|j1'],['FB_PORT_02\r\n100\r\nAcDbText','FB_NOTE\r\n100\r\nAcDbText'],['FB_PORT_02\r\n100\r\nAcDbPolyline','FB_PORT\r\n100\r\nAcDbPolyline']]){
+ assert.throws(()=>D.read(twin.src.replaceAll(before,after)),/FB_PORT|重复/);
+}
+const ent=twin.src.split(/(?=  0\r\n(?:TEXT|LWPOLYLINE)\r\n)/),idx=ent.findIndex(q=>q.includes('FBP1|J3|')),other=ent.findIndex(q=>q.includes('FBP1|J1|'));
+assert(idx>0&&idx!==other);[ent[idx],ent[other]]=[ent[other],ent[idx]];
+assert.deepEqual(D.windows(D.read(ent.join(''))),D.windows(a0.s));
+for(const edit of [p=>p.box[1]+=.01,p=>p.mode='user',p=>p.web+=.1,p=>p.ref='X1']){
+ const shell=D.read(twin.src);edit(shell.extraPorts[0]);assert.throws(()=>a0.reread(D.write(shell)),/回读不符/);
+}
+const [p1,p3]=D.windows(a0.s);
+for(const delta of [{seat:2.5},{wall:9},{ref:'J1'}])assert.throws(()=>P.apply(structuredClone(a0.s),[p1,{...p3,...delta}]));
+const close=(x,z,over={})=>P.separation({...p1,box:[2,4,2,4]},{...p3,box:[x,x+2,z,z+2],...over});
+assert.equal(close(4,3).why,'开孔相切');assert.equal(close(4,4).why,'开孔相切');assert.equal(close(3,3).why,'开孔重叠');
+assert(!close(4.2,2).ok);assert(close(4.8,2).ok);assert(close(2,4.8).ok);assert.equal(close(4.5,4.6).worst,.5);
+assert.equal(close(4.8,2,{web:.9}).shortfall,.3);assert.equal(close(4.8,2,{tol:.2}).worst,.5);
+assert.throws(()=>close(4,4,{side:'L'}));
+const demoA=require('../formats').read(twin.cards[0].boardFile,twin.cards[0].data);
+const user=[p1,p3].map(a=>({...a,mode:'user'}));
+for(const pending of [true,['J1'],['J3'],false]){
+ const s=test(demoA,twin.src,{...twin.opts,port:user,reviewWindow:pending});
+ assert.equal(s.baseline.r.port.ok,pending?null:true);assert.deepEqual(s.baseline.r.port.items.filter(v=>v.pending).map(v=>v.ref),pending===true?['J1','J3']:pending||[]);
+}
+const clone=structuredClone(examples[1].pcb),sh=structuredClone(a0.s);
+const missingPort=P.inspect(clone,sh);assert.equal(missingPort.items[1].ok,null);assert.equal(missingPort.ok,null);
+const piled=[{...p1,box:[24,30,1,3]},{...p3,box:[26,32,5,7]},{...p1,ref:'J8',side:'R',box:[10,16,3,6]}];
+const fmesh=ports=>{
+ const x=test(clone,twin.src,{...twin.opts,port:ports});assert.deepEqual(D.windows(D.read(x.input)),ports);
+ const tris=mesh(x,x.baseline,{floor:1.6,seatHeight:3,wallHeight:10,pinHeight:2.6},'case',true);
+ const view=x.baseline.r.port;
+ assert.equal(tris.filter(q=>q[4][0]===56).length,view.items.filter(w=>w.cut).length*8);
+ for(const w of view.items)for(const skin of [w.inside,w.outside]){
+  const [l,r,b,t]=w.box;
+  for(const u of [l+.05,(l+r)/2,r-.05])for(const z of [b+.05,(b+t)/2,t-.05])assert.equal(covered(tris,w.axisId,skin,u,z),!w.cut);
+ }
+ return {tris,view};
+};
+const stack=fmesh(piled);assert.equal(stack.view.pairs.length,1);assert.equal(stack.view.pairs[0].worst,1.8);
+for(const z of [.9,3.5,4.9,7.1])assert(covered(stack.tris,0,stack.view.items[0].inside,28,z));
+for(const start of [30,29])assert(fmesh([piled[0],{...p3,box:[start,35,2,6]}]).view.items.every(v=>!v.cut&&!v.ok));
+fmesh([p1,p3]);fmesh(D.windows(b1.s));
+const layers=Array.from({length:16},(_,i)=>({...p1,ref:'K'+i,side:'BTLR'[i%4]}));
+assert.deepEqual(D.windows(D.read(D.write(P.apply(sh,layers)))),layers);assert.throws(()=>P.apply(sh,layers.concat(p1)),/16/);
+console.log('OK: twin revisions, DXF ordering and missing tags, two-axis tolerances, locks, 16 layers, stacked and overlapping windows, 3D skins and independent reviews');

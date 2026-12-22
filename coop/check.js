@@ -8,8 +8,8 @@ const FBSolve=(()=>{
  const {need,round}=D,eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  const limits=s=>s.hasSecond?[s.stop,s.rules.SPLIT,s.stop2]:[s.stop];
  const size=s=>({radius:s.radius,relief:s.relief,ribs:s.ribs,limit:limits(s)});
- const fixed=s=>{const {SPLIT,...rules}=s.rules;return [s.bounds.map(round),s.datum,s.pins,s.exterior,s.fillet,s.port?[D.portTag(s.port),s.port.box]:null,Object.entries(rules).sort()]};
- const notes=['只检查已读板框、安装孔、底层直线、过孔、指定支撑点、局部剖面与可选的侧壁开孔。','壁厚为二维名义最小值，未计拔模、开窗处强度、焊点、变形与热。禁止直接投产。','未验证整板防转或紧固。单根圆柱无法单独限制板子绕柱转动。','壁厚下限、额外支撑点随报告保存。重开 DXF 时需按报告恢复这些条件。'];
+ const fixed=s=>{const {SPLIT,...rules}=s.rules;return [s.bounds.map(round),s.datum,s.pins,s.exterior,s.fillet,D.windows(s).map(a=>[D.portTag(a),a.box]),Object.entries(rules).sort()]};
+ const notes=['只检查已读板框、安装孔、底层直线、过孔、指定支撑点、局部剖面与可选的侧壁开孔。','壁厚为二维名义最小值。孔间留量按同侧两孔各自沿边、竖向独立取 ±位置偏差，要求取两者留边较大值。未计拔模、开窗处强度、焊点、变形与热。禁止直接投产。','未验证整板防转或紧固。单根圆柱无法单独限制板子绕柱转动。','壁厚下限、额外支撑点随报告保存。重开 DXF 时需按报告恢复这些条件。'];
  // A missing class of copper objects is never, by itself, evidence of an empty back.
  function topOnly(b){
   return b.skipped===0&&!Object.keys(b.omitted||{}).length&&b.layers?.length===1&&b.layers[0].id===1&&
@@ -68,12 +68,8 @@ const FBSolve=(()=>{
    if(!r.wall.ok)reasons.push(w<=.002?'内腔触及外轮廓':`薄壁处差 ${round(minWall-w)} mm`);
    if(pinOutside){r.seat.ok=false;reasons.push('定位柱贴近或越过内壁');}
    if(sh.port){
-    r.port=Ports.inspect(pcb,sh);
-    if(opts.reviewWindow&&sh.port.mode==='user'){
-     if(r.port.ok)r.port.ok=null;
-     r.port.issues.push('请编辑参数，核对当前板图的接口位号、方向与尺寸');
-    }
-    reasons.push(...r.port.issues.map(t=>sh.port.ref+' · '+t));
+    r.port=Ports.inspect(pcb,sh,opts.reviewWindow);
+    reasons.push(...r.port.issues.map(t=>r.port.items?t:sh.port.ref+' · '+t));
    }
    const a=P.area(sh.ribs);
    return {id,label,kind,pass:!reasons.length&&Object.values(r).every(x=>x.ok===true),reasons,proposal:size(sh),r,area:a,percent:reference?round(100*a/reference):null,dxf:text,outline:sh.points};
