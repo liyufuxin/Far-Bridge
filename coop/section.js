@@ -64,12 +64,12 @@ const FBSection=(()=>{
     <text x="190" y="254" text-anchor="middle" fill="${clr}">${radial<0?'重叠':'单边净距'} ${dim(Math.abs(radial),4)} mm</text></g></svg>`;
    put('seatResult',(trial===null?'图纸':'试算')+' · '+(ok?'孔柱有间隙':ok===null?'恰好相切':'柱身与孔壁干涉'));
    el('seatResult').className=ok?'pass':'fail';
-   put('seatWhy','最小单边净距 =（孔径 − 柱径）÷ 2 − 中心偏移。直柱只负责定位，由独立支撑面托板。');
+   put('seatWhy','名义尺寸 · 未计制造公差');
    for(const [what,val] of [['孔径',row.holeR*2],['柱径',row.r*2],['图纸中心偏移',row.offset],['图纸单边净距',row.radial]]){
     const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=what;dd.textContent=dim(val,4);el('seatDims').append(dt,dd);
    }
    put('offsetValue',dim(off,4)+' mm');
-   put('trialNote',trial===null?'拖动滑块，观察固定板图和基准时，柱心偏多少会碰到孔壁。':'正在试算。未改图，方案卡片、复核和导出仍以图纸为准。');
+   put('trialNote',trial===null?'拖动试算，不改图纸。':'试算中，复核与导出仍按图纸。');
    put('caption',`${choice.label} · 孔柱截面俯视，偏移方向统一朝右。单位 mm，未计入制造公差。`);
    document.querySelectorAll('[data-offset]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.offset===trial));
    el('restoreFit').setAttribute('aria-pressed',trial===null);
@@ -119,7 +119,8 @@ const FBSection=(()=>{
     <div class="gapTrack"><i style="left:${pos(goal[0])}%;width:${pos(goal[1])-pos(goal[0])}%"></i><b style="left:${pos(g.low)}%;width:${pos(g.high)-pos(g.low)}%;background:${g.ok?'#147364':'#bd512c'}"></b></div></div>`).join('');
    const excess=Math.max(0,...actual.flatMap(g=>[goal[0]-g.low,g.high-goal[1]]));
    const note=excess>1e-8?`最坏情况超限 ${dim(excess)} mm。`:actual.length===2?'分界板厚同时核对两种净高。':'';
-   put('limitHint',note+'浅绿色是允许范围，实线是当前板厚下的间隙范围。拖动只做试算。');
+   if(!choice.r.seat.ok)put('tolResult',el('tolResult').textContent+' · 仍需先确认落座');
+   put('limitHint',note+'浅绿为允许范围，实线为试算间隙。');
    put('caption',`${choice.label} · 间隙 = 限位净高 − 板厚，已计入限位公差。${choice.r.seat.ok?'':'此项按 PCB 已落座计算，仍需先排除孔柱干涉。'}`);
   }
   function switchMode(next){

@@ -9,6 +9,7 @@ let sectionTab='seat';
 const profile=FBSection.mount(tab=>{sectionTab=tab;showChoices()});
 function plot(sectionMode){
  if(!state||!selected)return;
+ FBHints.close();$('drawingNote').className='';$('drawingNote').hidden=true;text('drawingNote','');
  const solid=view==='solid',section=view==='section';
  $('profile').hidden=!section;$('legend').hidden=section;
  $('diagram').hidden=solid||section;$('solid').hidden=!solid;
@@ -19,12 +20,12 @@ function plot(sectionMode){
  $('copperLegend').hidden=corner&&selected.r.xy.value>=0;
  text('copperLegend',solid?'定位柱':corner?'重叠区':'底层走线与过孔');
  $('copperLegend').classList.toggle('clash',corner);
- if(step===0)text('tip',corner?'橙色是挤在一起的部分。保持 PCB 和外壳外形不动，看看改内圆角能否让开。':'点「板角」查看橙色重叠区。保持 PCB 和外壳外形不动，看看改内圆角能否让开。');
- if(step===2)text('tip',solid?`切到「只看底壳」，四角小台托板。对照修改前后，按键或旋钮下方的支撑筋从 ${state.baseline.proposal.ribs.length-fixedPads} 段变成 ${state.candidates[0].proposal.ribs.length-fixedPads} 段，给走线和过孔让位。点「装配剖面」试试孔柱偏移。`:'选「3D 结构」再点「只看底壳」，比较修改前后绿色支撑筋的变化。');
+ if(step===0)text('tip',corner?'橙色为重叠区。试试只改底壳内圆角。':'点「板角」查看橙色重叠区。');
+ if(step===2)text('tip',solid?`选「只看底壳」，观察支撑筋如何避开走线和过孔。`:'选「3D 结构」再点「只看底壳」，比较修改前后绿色支撑筋的变化。');
  $('copperLegend').classList.toggle('pin',solid);
  buttons('view',(b,k)=>b.setAttribute('aria-pressed',view===k));
  if(section){
-  if(step===2)text('tip','试试让定位柱偏 0.15 mm，看右侧孔壁还有没有余量。再切到「板厚与限位」，试试最薄或最厚的 PCB。');
+  if(step===2)text('tip','把柱心偏移 0.15 mm，观察右侧孔壁。');
   profile.show(state,selected,sectionMode);return;
  }
  showChoices();
@@ -86,6 +87,7 @@ function plot(sectionMode){
  $('diagram').innerHTML=`<svg viewBox="0 0 700 308" role="img" aria-label="${esc(p.label)} 装配图">${v}</svg>`;
  const net=o=>r.rib.noCopper?'不适用':o?`${o.net||'无网络名'} ${fmt(o.value)} mm`:'待核';
  text('caption',view==='rib'&&!s.ribs.length?'当前未指定支撑位置，请点「编辑底壳初稿」补充位号。':view==='rib'?`最近走线 ${net(r.rib.lines.min)}　·　最近过孔 ${net(r.rib.vias.min)}`:view==='corner'?`板框要求 ≥ ${s.rules.EDGE_MIN} mm　·　内圆角 R${p.proposal.radius}　·　最薄壁厚 ${fmt(r.wall.value,4)} mm`:`${p.label}　·　${g.bottom.length} 段底层走线，${g.vias.length} 个过孔。圆圈标出板边最近处。`);
+ if(view==='rib'){text('drawingNote',$('caption').textContent);$('drawingNote').hidden=false}
 }
 function countChecks(){return state.s.port?'六项':'五项'}
 function rows(){return [state.baseline,...state.candidates,...extra]}
@@ -100,6 +102,7 @@ function table(id,list){
 }
 function select(p){
  selected=p;revision++;plot();renderReview();renderPort();refreshPanel();table('compare',rows());table('previous',state.previous);
+ FBHints.update();
  const {xy,rib,wall,seat,limit}=p.r,groups=limit.groups;
  text('selection',p.label+' · '+p.kind);text('selectionStatus',p.pass?countChecks()+'通过':'暂停候选图导出');$('selectionStatus').className=p.pass?'pass':'fail';
  const span=groups.length?`${fmt(Math.min(...groups.map(x=>x.low)))} – ${fmt(Math.max(...groups.map(x=>x.high)))}`:'待核';
@@ -116,7 +119,9 @@ function select(p){
   view=v==='seat'||v==='limit'?'section':v;plot(view==='section'?v:undefined);
   $('drawingTitle').scrollIntoView({block:'start'});
  });
- text('why',p.reasons.length?p.reasons.join('。')+'。':groups.map(x=>`板厚 ${x.from}–${x.to} mm 配净高 ${x.stop} mm`).join('，')+'。仅供局部装配参考。');
+ text('why',p.reasons.length?p.reasons.join('。')+'。':'');
+ $('why').hidden=!p.reasons.length;
+ text('checkBasis',groups.map(x=>`板厚 ${x.from}–${x.to} mm 配净高 ${x.stop} mm`).join('，')+'。只检查已读几何和局部剖面，未验证整机碰撞或实物装配。');
  const blocked=reviewBlocked();
  const waiting=blocked&&!example.judged;
  text('verdict',!example.review?state.headline:waiting?'已锁定改版要求，等待新版 PCB':blocked?(p.pass?'局部装配通过，原改版要求尚未满足':'改版复核尚未通过'):'改版要求和局部装配均通过');
@@ -124,15 +129,15 @@ function select(p){
  $('download').disabled=blocked||!p.pass||p.id==='base'&&!example.change;
  $('orig').disabled=!!state.opts.reviewWindow;
  text('download',p.id==='base'&&example.change?'导出复核 DXF':'导出候选 DXF');
- let help=p.pass?countChecks()+'检查通过。另存对比报告以保留壁厚下限和额外支撑点。':'请查看上方未满足的条件。';
+ let help=p.pass?'请另存报告以保留壁厚要求和支撑位号。':'';
  if(p.id==='base'){
-  if(example.change)help=p.pass?'当前方案在设定条件下通过，可保存复核图纸和报告。':'请先查看复核结果。';
-  else help=example.draft?'初稿已应用当前条件，可另存参考图。请确认检查结果后再选候选方案。':'修改前的图纸已应用当前条件，可用「导出条件图」另存。';
+  if(example.change)help=p.pass?'可保存复核图和报告。':'';
+  else help=example.draft?'初稿可另存为条件图。':'可用「导出条件图」另存原方案。';
  }
  text('message',state.opts.reviewWindow?'请先在「编辑接口开孔」中重新核对方向和尺寸。':blocked?reviewSummary(reviewNow())+'。可保存报告，暂不导出复核图。':help);
 }
 function reset(){
- clearTimeout(timer);seq++;revision++;state=null;selected=null;extra=[];
+ FBHints.close();$('activeName').hidden=true;clearTimeout(timer);seq++;revision++;state=null;selected=null;extra=[];
  $('reviewPanel').hidden=$('portResult').hidden=$('changeBar').hidden=true;$('portOpen').disabled=$('changePCB').disabled=true;
  $('results').hidden=true;$('download').disabled=true;$('alert').hidden=true;
  $('profile').hidden=true;$('legend').hidden=false;profile.clear();
@@ -170,7 +175,7 @@ function compute(after,keep){
    $('history').hidden=!example.history.length;text('historicalTitle',`2.0 七家原答复算　·　当前通过 ${previous.filter(p=>p.pass).length} / ${example.history.length}`);
    text('sourceNote',x.ref?`设计假设 · 额外支撑 ${x.ref} 的顶层焊盘中心外接框中点。`:'按顶面 SW 数字位号原点检查支撑。');
    const skipped=Object.entries(board.skipped||{}).map(([k,v])=>`${k} ${v} 项`).join('，');
-   text('coverage',`${x.confirmTopOnly?'已由用户确认无底层走线和过孔，这两项不适用。':''}${s.pins.length===1?'单根圆柱不能单独防转，请另行确认防转和紧固方式。':''}${skipped?'未纳入检查的图元有'+skipped+'。':''}${countChecks()}结果仅覆盖已读图形和局部剖面，未验证整机碰撞或实物装配。`);
+   text('coverage',[x.confirmTopOnly?'已确认空底面':null,s.pins.length===1?'单根圆柱不能单独防转':null,skipped?'未检查 '+skipped:null,'仅供局部装配参考'].filter(Boolean).join('　·　'));
    text('source',`${example.label} · ${example.draft?example.draft.assumptions:example.id==='import'?'用户导入':'示例底壳为配套设计假设，未做实物验证'}。支撑点（底壳坐标，mm） ${points.map(k=>`${k.ref} (${fmt(k.x)}, ${fmt(k.y)})`).join('、')||'未识别'}。${pads?'另有四个 2 × 2 mm 支撑台，按原位置固定。':''}${skipped?'已略过 '+skipped+'。':''}最小壁厚是本页附加条件，图纸原值模式下仅检查外轮廓包容。`);
    const data={...state.base,results:state.baseline.r};
    $('task').value=`额外要求：内外轮廓最小壁厚至少 ${x.minWall} mm，所有 results.rib.keys 中的支撑点都要覆盖，保留矩形不得重叠、跨板边、孔或槽。\n`+fbCaseTask(data).replace('覆盖全部按键中心','覆盖全部支撑点');
@@ -200,7 +205,7 @@ function preset(i){
  ['inset','net','minWall'].forEach((k,n)=>$(k).value=modes[i][n]);buttons('mode',(b,k)=>b.setAttribute('aria-pressed',+k===i));compute();
 }
 function openBoard(e,demo=false){
- hideDraft();reset();example=e;$('twinDemo').setAttribute('aria-pressed',e.twin!=null);draftTools();step=demo?0:-1;if(!demo)returnTo=null;text('edit','自己调条件');view=demo?'corner':e.draft?'solid':'plan';model.reset();
+ hideDraft();reset();$('compareDetail').open=false;example=e;$('twinDemo').setAttribute('aria-pressed',e.twin!=null);draftTools();step=demo?0:-1;if(!demo)returnTo=null;text('edit','自己调条件');view=demo?'corner':e.draft?'solid':'plan';model.reset();
  $('controls').hidden=demo;$('controls').inert=false;$('supportOptions').open=!!e.ref;
  $('detailsArea').hidden=demo;setImport(false);
  text('hint',e.id==='import'?'请核对图纸尺寸和设计条件。':'内壁向内移，外壳尺寸不变。修改数值后自动重算。');

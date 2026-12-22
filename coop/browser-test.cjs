@@ -8,7 +8,7 @@ async function test(channel){
  try{
   const p=await z.newPage({offline:true,acceptDownloads:true,viewport:{width:1340,height:970}}),errors=[];
   p.setDefaultTimeout(9000);p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
-  const wait=()=>p.waitForSelector('#results:not([hidden]) #compare table');
+  const wait=()=>p.waitForSelector('#results:not([hidden]) #compare table',{state:'attached'});
   const click=async sel=>{await p.click(sel);await wait()};
   const load=async files=>{await p.setInputFiles('#pair',files.map(file));await wait()};
   const dl=async id=>{const [d]=await Promise.all([p.waitForEvent('download'),p.click('#'+id)]);return fs.readFileSync(await d.path())};
@@ -81,6 +81,7 @@ async function test(channel){
    assert.equal(await p.locator('#history').isVisible(),false);
    for(const v of ['corner','rib','plan']){await p.click(`[data-view="${v}"]`);assert(!/NaN|Infinity/.test(await p.locator('#diagram').innerHTML()))}
    const input=await dl('orig');assert.equal(input.toString(),target.input);
+   assert(!await p.isVisible('#compare'));await p.click('#compareDetail summary');assert(await p.isVisible('#compare'));
    for(const q of target.candidates){
     await p.click(`[data-id="${q.id}"]`);const buf=await dl('download'),rep=JSON.parse(await dl('report'));
     assert.equal(rep.version,cfg.version);assert.equal(rep.selected,q.id);assert.equal(rep.alternatives.find(t=>t.id===q.id).dxfSHA256,sha(buf));assert.equal(rep.source.boardSHA256,e.hash);

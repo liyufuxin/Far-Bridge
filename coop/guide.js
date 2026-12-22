@@ -28,7 +28,7 @@ $('pairDir').onchange=()=>{
 $('startImport').onclick=()=>importFiles(pairFiles());
 function expand(open){
  $('detailsArea').hidden=!open;$('more').setAttribute('aria-expanded',open);
- text('more',open?'收起完整复核结果':'展开完整复核结果');
+ text('more',open?'收起复核结果':'查看完整复核结果');
 }
 $('more').onclick=()=>expand($('detailsArea').hidden);
 function leaveGuide(){
@@ -90,7 +90,7 @@ function refreshPanel(){
   if(reviewBlocked()){
    text('advice',reviewSummary(reviewNow())+'。');text('suggest','查看改版要求');$('suggest').onclick=()=>$('reviewPanel').scrollIntoView({block:'start'});
   }else if(selected.r.port&&!selected.r.port.ok){
-   text('advice',selected.r.port.issues[0]+'。请查看下方接口侧视图。');text('suggest','看开孔与插头的相对位置');$('suggest').onclick=()=>{focusPort(FBPorts.items(selected.r.port).find(a=>!a.ok).ref);$('portResult').scrollIntoView({block:'center'})};
+   text('advice',selected.r.port.issues[0]+'。请查看下方接口侧视图。');text('suggest','查看开孔位置');$('suggest').onclick=()=>{focusPort(FBPorts.items(selected.r.port).find(a=>!a.ok).ref);$('portResult').scrollIntoView({block:'center'})};
   }else if(example.change&&selected===baseline){
    text('advice',baseline.pass?'当前板图与所选底壳在设定条件下通过。请核对接口型号与方向。':'请复核当前底壳。'+(baseline.reasons[0]||'请核对装配条件。'));text('suggest','查看复核结果');$('suggest').onclick=()=>$('selection').scrollIntoView({block:'start'});
   }else if(example.draft&&(!points.length||!state.s.pins.length||!ok.length)){
@@ -107,7 +107,7 @@ function refreshPanel(){
    text('advice',baseline.reasons[0]+'。选择通过的方案查看修改结果。');text('suggest','看修复方案');$('suggest').onclick=()=>select(area);
   }else{
    text('advice',selected.pass?`已选「${selected.label}」。${selected===baseline?'原图已通过'+countChecks()+'检查。':'可在下方保存图纸和报告。'}`:selected.reasons.join('。'));
-   text('suggest',selected.pass?'查看'+countChecks()+'检查与导出':'看通过的方案');$('suggest').onclick=()=>selected.pass?$('selection').scrollIntoView({block:'start'}):select(area);
+   text('suggest',selected.pass?'查看结果与导出':'看通过的方案');$('suggest').onclick=()=>selected.pass?$('selection').scrollIntoView({block:'start'}):select(area);
   }
   return;
  }
@@ -122,23 +122,23 @@ function refreshPanel(){
   $('measure').innerHTML=`<b class="${bad?'fail':'pass'}">${esc(value)}</b><span>${esc(desc)}</span>`;
  };
  if(step===0){
-  say('这块板，能放进去吗？',`试着把底壳每侧内壁向内移 ${fmt(opts.inset,2)} mm。板子没变，板角却碰到了内壁。`,
+  say('这块板，能放进去吗？',`内壁向内移 ${fmt(opts.inset,2)} mm 后，板角碰到了底壳。`,
    `重叠 ${fmt(-baseline.r.xy.value,4)} mm`,`板边至少应留 ${fmt(baseline.r.xy.goal,2)} mm`,
    $('tip').textContent,'比较两种修法 →',true);
  }else if(step===1){
   const base=selected===baseline;
-  say('多留间隙，还是多留支撑面？',`点图下的方案切换。内圆角从 R${baseline.proposal.radius} 改到 R${fmt(area.proposal.radius,2)} 或 R${fmt(gap.proposal.radius,2)}。调整支撑筋和限位后，两种方案都通过了五项检查。`,
+  say('多留间隙，还是多留支撑面？',`两种方案都通过了五项检查。点图下的方案，比较板边净距。`,
    base?'修改前':`净距 ${fmt(selected.r.xy.value,4)} mm`,`${selected.label} · 支撑面积 ${fmt(selected.area,2)} mm²`,
-   `多留净距可多让出 ${fmt(gap.r.xy.value-area.r.xy.value,4)} mm，但会少留 ${fmt(area.area-gap.area,2)} mm² 支撑面。要是壳壁还得更厚呢？`,
+   `净距多 ${fmt(gap.r.xy.value-area.r.xy.value,4)} mm，支撑面少 ${fmt(area.area-gap.area,2)} mm²。`,
    `把壁厚下限提高到 ${fmt(wall,2)} mm →`,base);
  }else if(step===2){
-  say('为什么只剩一个方案？',`壁厚下限从 1.00 提到 ${fmt(opts.minWall,2)} mm。「多留净距」最薄处只有 ${fmt(rejectedWall,4)} mm，因此被排除。`,
+  say('为什么只剩一个方案？',`壁厚要求 ≥ ${fmt(opts.minWall,2)} mm。「多留净距」最薄处只有 ${fmt(rejectedWall,4)} mm。`,
    `最薄 ${fmt(selected.r.wall.value,4)} mm`,selected===baseline?'修改前 · 板角仍有重叠':`多留支撑面 · 保留 ${fmt(area.percent,2)}%`,
    $('tip').textContent,'去导出通过的方案 →',selected===baseline);
  }else{
-  say('把图纸交回去检查',`先下载「${area.label}」，再点下方第二个按钮，选回下载的 DXF。这里会重新读图，核对尺寸和检查结果。`,
+  say('把图纸交回去检查',`下载「${area.label}」的 DXF，再选回该文件核对尺寸和检查结果。`,
    '五项通过',`内圆角 R${fmt(area.proposal.radius,2)} · 直柱定位，四角托板`,
-   '本次导出只包含底壳参考层。自己做工程时，还要保存对比报告，留好壁厚要求与支撑位号。','① 下载候选 DXF');
+   '仅导出底壳参考层。壁厚要求和支撑位号随报告保存。','① 下载候选 DXF');
   text('guideRead','② 选回刚下载的 DXF');
  }
 }
@@ -146,7 +146,7 @@ function finishRead(match,p){
  const ok=match&&p.pass;
  text('readStatus',ok?'复核完成。文件尺寸一致，五项检查再次通过。':`未匹配当前方案。${p.reasons.join('。')} 请选回刚下载的文件。`);
  $('readStatus').className=ok?'pass':'fail';
- if(ok){$('guideReport').hidden=false;text('guideTitle','文件复核通过');text('lead','你已经完成了从发现干涉到验证改图的全过程。可以换一块板试试，或导入自己的图纸。');text('edit','进入工作台')}
+ if(ok){$('guideReport').hidden=false;text('guideTitle','文件复核通过');text('lead','可以换一块板试试，或导入自己的图纸。');text('edit','进入工作台')}
 }
 function go(n){
  if(!state||step<0)return;
@@ -163,4 +163,4 @@ $('skip').onclick=restore;$('edit').onclick=edit;$('tour').onclick=startTour;
 buttons('board',(b,i)=>b.onclick=()=>openBoard(DATA.examples[i],step>=0));
 buttons('mode',(b,i)=>b.onclick=()=>preset(+i));buttons('view',(b,k)=>b.onclick=()=>{view=k;plot()});
 for(const id of ['inset','net','minWall','ref','emptyOK'])$(id).oninput=()=>{if(!example)return;buttons('mode',b=>b.setAttribute('aria-pressed',false));compute()};
-text('version',DATA.cfg.version+'　/　离线试用');document.title+=' '+DATA.cfg.version;startTour();
+text('version',DATA.cfg.version+' 离线试用');document.title+=' '+DATA.cfg.version;startTour();

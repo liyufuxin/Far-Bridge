@@ -168,7 +168,13 @@ function renderPort(){
  $('changePCB').disabled=!!(example.review&&!example.judged&&state.opts.reviewWindow);$('portOpen').disabled=false;
  const diff=example.change?revisionDiff(selected):null;
  $('changeBar').hidden=!diff;text('changeNote',(example.change?.summary||'')+(diff?.summary||''));
- $('caseDiff').hidden=!diff;text('caseDiff',diff?.summary||'');
+ text('caseDiff',diff?.summary||'');
+ if(diff){
+  const moves=example.change.moves.filter(m=>m.unknown||m.delta||m.z||m.depth);
+  const changed=moves.slice(0,2).map(m=>m.unknown?m.ref+' 待核':m.ref+' 位置改变');
+  const summary=changed.length?changed.join('、')+(moves.length>2?' 等 '+moves.length+' 处':''):'查看图纸变化';
+  text('changeShort',`换板记录　·　${summary}`);
+ }
  text('portOpen',a?'编辑接口开孔':example.id==='import'?'添加接口开孔':'试试接口开孔');
  $('portResult').hidden=!a;
  if(!a)return;
@@ -184,7 +190,10 @@ function renderPort(){
  renderWeb(a);renderTwin();
  text('portTitle',`${a.ref}　·　${FBPorts.sides[a.side]}　/　开孔侧视`);
  $('portChart').innerHTML=portSVG(a,v);
- $('portStatus').className=v.ok?'pass':'fail';text('portStatus',v.ok?'当前包络可通过窗口':v.issues.join('。'));
+ const local=v.issues.filter(msg=>!selected.r.port.pairs?.some(pair=>msg.startsWith(pair.refs.join(' / ')+' · ')));
+ const shared=v.issues.length>local.length;
+ $('portStatus').className=v.ok?'pass':'fail';text('portStatus',v.ok?'直插空间满足要求':local.length?local.join('。'):shared?'单孔尺寸满足，孔间隔墙不足':'开孔待核');
+ text('portBasis',`${a.mode==='trial'?'演示假设':v.pending?'尺寸待核':'用户尺寸'} · mm`);
  const hint=[];
  if(v.anchor){
   const w=fbCaseCAD.round(a.w+2*(a.gap+a.tol)),h=fbCaseCAD.round(a.h+2*(a.gap+a.tol+state.s.rules.PCB_TOL));
@@ -197,10 +206,14 @@ function renderPort(){
  $('portOffset').disabled=!v.anchor;text('portAlign',v.anchor?'重新对齐开孔':'重新选择基准');
  const dir=(n,k)=>Math.abs(n)<1e-7?'':(n>0?'+':'−')+k+' '+fmt(Math.abs(n))+' mm';
  const offsetText=[dir(v.du,portSide(a)),dir(v.dz,'Z')].filter(Boolean).join('，');
- text('portDiff',v.anchor?(offsetText?'接口轴心相对窗口偏向 '+offsetText+'。':'接口与窗口同心。')+`单边要求 ≥ ${a.gap} mm，位置偏差 ±${a.tol} mm，板厚偏差 ±${state.s.rules.PCB_TOL} mm。`:'请核对新版板图上的位号和基准类型。');
+ text('portDiff',v.anchor?(offsetText?'接口轴心偏向 '+offsetText:'接口与窗口同心'):'请核对位号和基准类型。');
  const facts=[['横向最坏净距',v.along,v.along>=a.gap&&v.along>0],['竖向最坏净距',v.vertical,v.vertical>=a.gap&&v.vertical>0],['端面内缩',v.offset,true],['插入余量',v.reach,v.reach>=0],['最坏留边',v.land-a.tol,v.cut&&fbCaseCAD.round(v.land-a.tol)>=a.web]];
- $('portFacts').innerHTML=facts.map(([n,val,ok])=>`<div><small>${n}</small><b class="${ok?'':'fail'}">${fmt(val)}</b></div>`).join('');
- text('portOrigin',portSource(a,v.pending)+` 单位 mm。净距为负表示相交。端面内缩为负表示伸出壳体。仅复核直插包络，未验证连接器实体与线缆。`);
+ const notes=[`窗口与插头侧边之间的最小间隙，已扣除偏移和位置偏差。要求至少 ${a.gap} mm。负值表示相交。`,`上下方向的最小间隙，另扣除板厚偏差 ±${state.s.rules.PCB_TOL} mm。要求至少 ${a.gap} mm。`,`从外壁到插口端面的距离。负值表示插口伸出外壳。`,`允许内缩 ${a.depth} mm，减去最坏情况下的实际内缩。负值表示可能插不到底。`,`开孔到侧壁直边范围边缘的最小距离，已扣除位置偏差。要求至少 ${a.web} mm。`];
+ $('portFacts').replaceChildren(...facts.map(([n,val,ok],i)=>{
+  const cell=document.createElement('div'),num=document.createElement('b');num.className=ok?'':'fail';num.textContent=fmt(val);
+  cell.append(FBHints.make(n,notes[i],n),num);return cell;
+ }));
+ text('portOrigin',portSource(a,v.pending)+`单边要求 ≥ ${a.gap} mm，位置偏差 ±${a.tol} mm，板厚偏差 ±${state.s.rules.PCB_TOL} mm。仅检查直插包络，未验证连接器实体与线缆。`);
 }
 // Freeze the exact selected DXF, including any solved supports, before reading a revision.
 $('changePCB').onclick=()=>{
@@ -293,7 +306,7 @@ function renderWeb(a){
      `两孔已对齐接口，最坏隔墙 ${pair.worst} mm，要求至少 ${pair.goal} mm。保持原开孔尺寸、公差和高度，只沿指定方向调整目标孔。轴距从 ${fbCaseCAD.round(pitch)} mm 增至至少 ${goal} mm。`,
      `先评估保持 ${b.ref} 原位、将 ${a.ref} 整个封装沿 ${dir}${axis} 移动至少 ${fbCaseCAD.round(goal-pitch)} mm 的可行性。保持板框、槽孔、安装孔、板厚、其他接口与网络关系不变，不得只挪焊盘。`,
      '核对封装朝向、周围器件、布线与铜皮，无法确认时列出缺失信息。先给出方案等我确认。改版后重新运行 EDA 设计规则检查，并用新版 PCB 回到 Far Bridge 对齐开孔、复查整套条件。'].join('\n');
-    advice=`保持孔宽和高度位置不变，两孔对齐时轴距至少 ${fmt(goal)} mm，当前 ${fmt(pitch)} mm。请在 PCB 上拉开接口，再用新版板图复查。`;
+    advice=`保持孔宽和高度，将轴距从 ${fmt(pitch)} mm 增至至少 ${fmt(goal)} mm。`;
    }else advice='请核对两孔位置与尺寸。先检查插接轴心，再复核隔墙。';
   }
   text('webAdvice',advice);
@@ -325,29 +338,29 @@ function renderTwin(){
   $('changePCB').click();revise({files:[twinFile(n)]},n);
  };
  const action=(name,fn)=>{text('twinNext',name);btn.hidden=false;btn.onclick=fn};
- const tip=t=>text('twinTip',`模拟改版 ${'ABCD'[i]}　·　仅机械测试，禁止生产。${t}`);
+ const tip=t=>text('twinTip',`模拟 ${'ABCD'[i]} 版　·　禁止生产　　${t}`);
  const wrong=$('twinWrong');wrong.hidden=btn.hidden=true;
  const reset=()=>tip('已修改测试条件，可点顶部「双接口改版」重新开始。');
  if(!j||!other||!pair||!j.anchor||!other.anchor||portsNow().length!==2)return reset();
  if((i===1||i===3)&&selected.r.port.items.some(q=>q.mode!=='trial'||q.pending))return reset();
  if(i===3&&(other.du||other.dz)){
-  tip('D 版保持 J1 不动，把 J3 向右移了 0.2 mm。对齐它的开孔，再对照原要求。');
+  tip('J3 右移了 0.2 mm。对齐开孔再复查。');
   action('对齐 J3 看结果',()=>{focusPort('J3');$('portAlign').click()});return;
  }
  if(other.du||other.dz)return reset();
- if(!i){tip('先保留这两个开孔，看看 J1 向右移动 2 mm 后会怎样。');action('换到 B 版 →',()=>advance(1))}
+ if(!i){tip('保持原壳，试试把 J1 右移 2 mm。');action('换到 B 版 →',()=>advance(1))}
  else if(j.du||j.dz){
-  tip('J1 与当前孔口错位。只对齐 J1，再看两个孔之间还剩多少材料。');
+  tip('对齐 J1，检查两孔之间的隔墙。');
   action('只对齐 J1',()=>{focusPort('J1');$('portAlign').click()});
  }else if(i===1&&!pair.ok){
   const target=example.review?.target;
   if(!target&&!FBReview.request(portsNow(),selected.r.port,'J1','J3'))return reset();
   const reverse=target?.move==='J3';
-  tip(reverse?'已锁定移动 J3、保留 J1。C 版移动 J1，D 版移动 J3。':!target&&activePort().ref==='J3'?'示例默认移动 J1、保留 J3。如需移动 J3，请先锁定下方改版要求。':'对齐后隔墙仍不足。要求移动 J1、保留 J3。两版轴距相同，试试结果是否一样。');
+  tip(reverse?'已锁定移动 J3、保留 J1。C 版移动 J1，D 版移动 J3。':!target&&activePort().ref==='J3'?'示例默认移动 J1、保留 J3。如需移动 J3，请先锁定下方改版要求。':'移动 J1，保留 J3。比较两种改法。');
   wrong.hidden=false;text('twinWrong',reverse?'换到 D 版':'试试移错接口');wrong.onclick=()=>advance(3);
   action('换到 C 版 →',()=>advance(2));
  }else if(i>=2&&selected.pass){
-  tip(example.review?(reviewBlocked()?'局部装配通过，改版要求未通过。请核对上方位移。':'改版与局部装配都通过。可保存报告或回到 B 版试另一种改法。'):'当前局部装配通过，未启用改版要求对照。');
+  tip(example.review?(reviewBlocked()?'请对照上方的接口位移。':'可保存报告或试另一种改法。'):'当前局部装配通过，未启用改版要求对照。');
   action('返回 B 版对照',()=>{returnTo=example.oldBoard;restore();$('portResult').scrollIntoView({block:'start'})});
  }else tip('请查看下方未满足的条件。');
 }

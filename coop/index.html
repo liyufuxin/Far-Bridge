@@ -1,37 +1,37 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Far Bridge · 板壳协同</title>
 <style>__STYLE__</style></head><body>
-<header><div class="wrap row"><div class="brand">__BRAND__<span>板壳协同</span></div><div class="row"><small id="version"></small><button id="newDraft" class="quiet">从 PCB 设计底壳</button><button id="tour" class="quiet">新手演示</button><button id="load" aria-expanded="false" aria-controls="importer">检查我的工程</button></div></div></header>
+<header><div class="wrap row"><div class="brand">__BRAND__<span>板壳协同</span></div><div class="row"><button id="newDraft" class="quiet">从 PCB 设计底壳</button><button id="tour" class="quiet">新手演示</button><button id="load" aria-expanded="false" aria-controls="importer">检查我的工程</button></div></div></header>
 <main class="wrap">
 <section class="card" id="draftPane" hidden>
  <div class="row"><h2>从 PCB 设计底壳</h2><button class="quiet" id="closeDraft">收起</button></div>
- <p>读入板框、安装孔和板厚。底壳尺寸由你决定。也可以先用一块示例板试试。</p>
+ <p>选择 PCB 或示例板，按板框和安装孔生成底壳初稿。</p>
  <div class="row" id="draftChoose"><input hidden type="file" id="draftDir" webkitdirectory multiple><button id="pickDraftDir">打开工程文件夹</button><input id="draftFile" aria-label="选择一份 PCB 工程" type="file" accept=".epcb2,.epru,.epro2,.kicad_pcb"><div class="group"><button data-seed="0">试用 ESP32-S3</button><button data-seed="1">试用 FB-02C</button></div></div>
  <p id="draftStatus" role="status"></p>
  <div id="draftParams" hidden>
   <h2>① 设定底壳尺寸 <small>单位 mm</small></h2><div class="draftGrid" id="draftSimple"></div>
   <p id="draftPreview"></p><h2>② 确认定位和支撑</h2>
-  <p>勾选用来放直柱的孔。默认只选第一个，孔位从板框外接矩形的左下角量起。支撑筋单独托板。</p>
-  <div id="draftHoles"></div><small id="pinAdvice"></small><label id="feetLabel"><input type="checkbox" id="draftFeet"> 增设四角支撑台 <small>每处 2 × 2 mm，中心从各孔沿 X 向板内移 3.5 mm，须确认底面可接触</small></label><div class="row"><label>额外支撑位号 <input type="text" id="draftRef" list="draftRefs" maxlength="36" placeholder="按板图选择"><datalist id="draftRefs"></datalist></label><small id="draftSupport"></small></div>
+  <p>勾选用于定位的安装孔。坐标从板框外接矩形的左下角量起。</p>
+  <div id="draftHoles"></div><small id="pinAdvice"></small><label id="feetLabel"><input type="checkbox" id="draftFeet"> 增设四角支撑台</label><span id="feetInfo" class="inlineHelp"><small id="feetNote">请确认板底可接触</small></span><div class="row"><label>额外支撑位号 <input type="text" id="draftRef" list="draftRefs" maxlength="36" placeholder="按板图选择"><datalist id="draftRefs"></datalist></label><small id="draftSupport"></small></div>
   <details id="moreDraft"><summary>支撑面、限位和公差 <small>预填值均为设计假设，请核对</small></summary><div class="draftGrid" id="draftMore"></div>
-   <p>所有指定点下方各放一块矩形支撑面，宽沿 X、长沿 Y。额外位号以顶层焊盘中心外接框中点为参考。限位净高指支撑面到上方限位面的距离。</p></details>
+   <p>额外支撑位号按顶层焊盘中心外接框的中点定位。</p></details>
   <div class="row"><button class="primary" id="makeDraft">生成初稿并检查</button><small>初稿仅含局部装配参考层，缺少依据时暂停通过判定。</small></div>
  </div><p id="draftError" class="fail" role="alert"></p>
 </section>
 <section class="card" id="importer" hidden>
  <div class="row"><h2>选择板图和复核依据</h2><button class="quiet" id="closeImport">收起</button></div>
- <p>按住 Ctrl 同时选两份文件，也可以分开选。工程含多块 PCB 时会再让你选板。恢复任务时选改版前的 PCB 和任务 JSON，再换新版。文件只在本机计算。</p>
- <p>文件夹工程请选含 .eprj3 和 pcb 子目录的根目录。单独的 .eprj3 只保存索引。</p><p id="dirNote" role="status"></p><div class="pickers"><label>① PCB 工程<small>.epro2 / .epru / .epcb2 / .kicad_pcb</small><input type="file" id="pcbPick" accept=".epcb2,.epru,.epro2,.kicad_pcb"></label>
+ <p>选择 PCB 和底壳 DXF。恢复任务时，选改版前的 PCB 和任务 JSON。</p>
+ <p id="dirNote" role="status"></p><div class="pickers"><label>① PCB 工程<small>.epro2 / .epru / .epcb2 / .kicad_pcb</small><input type="file" id="pcbPick" accept=".epcb2,.epru,.epro2,.kicad_pcb"></label>
  <label>② 底壳图纸或改版任务<small>约定图层的毫米制 DXF，或本版保存的任务 JSON</small><input type="file" id="casePick" accept=".dxf,.json"></label></div>
- <div class="row"><div class="row"><button id="both" class="primary">同时选择两份文件</button><button id="startImport" disabled>检查已选文件</button></div><button id="pickPairDir">打开工程文件夹</button><input hidden type="file" id="pairDir" webkitdirectory multiple><button id="template">下载底壳示例 DXF</button></div>
+ <div class="row"><div class="row"><button id="both" class="primary">同时选择两份文件</button><button id="startImport" disabled>检查已选文件</button></div><span class="inlineHelp"><button id="pickPairDir">打开工程文件夹</button></span><input hidden type="file" id="pairDir" webkitdirectory multiple><button id="template">下载底壳示例 DXF</button></div>
  <input type="file" hidden multiple id="pair" accept=".epcb2,.epru,.epro2,.kicad_pcb,.dxf,.json">
  <button class="quiet" id="switchDraft">只有 PCB？先生成底壳初稿 →</button>
  <details><summary>图层约定与旧版台肩特例</summary><div class="content"><p>外壳尺寸由你指定。演示数据没有实物验证。</p><p>在模型空间用毫米绘制 FB_OUTER 外壁和 FB_CAVITY 内腔，使用直线与四分之一圆弧。用 FB_DATUM 点对齐 PCB 外接框左下角，保持相同方向。</p><p>在 FB_PIN 画定位柱圆，FB_RIB 画闭合矩形支撑面。按示例补上 FB_SEAT 落座线、FB_ROOT 穿过落座高度的竖直线（直柱）或四分之一圆弧（台肩特例）、FB_STOP 限位线和 FB_RULE 公差文字。需要两组限位时同时补 FB_STOP2 与 SPLIT。每个接口保留一个矩形和同层 FBP1 参数文字。图层依次为 FB_PORT、FB_PORT_02 等，HAS_PORT 写开孔总数。FB_RULE 中的 FIX_FEET=1 表示保留本工具生成的四角支撑台。</p>
  <p>旧图的台肩圆角紧邻孔口，仅用于复查这种特殊结构。七家历史答案只对应 ESP32 原图。</p><button data-archive="0">ESP32 台肩特例与历史复算</button> <button data-archive="1">FB-02C 台肩特例</button></div></details>
 </section>
-<div class="row section" id="toolbar"><div class="row"><small>试用示例</small><div class="group" id="boards"><button data-board="0">ESP32-S3</button><button data-board="1">FB-02C 异形板</button><button id="twinDemo">双接口改版</button></div><button id="portOpen" disabled>试试接口开孔</button><button class="quiet" id="changePCB" disabled>换新版 PCB 复查</button></div><small id="meta"></small></div>
+<div class="row section" id="toolbar"><div class="row"><small class="sampleLabel">示例</small><div class="group" id="boards"><button data-board="0">ESP32-S3</button><button data-board="1">FB-02C 异形板</button><button id="twinDemo">双接口改版</button></div></div><div class="row toolbarTools"><button class="quiet" id="portOpen" disabled>试试接口开孔</button><button class="quiet" id="changePCB" disabled>换新版 PCB 复查</button><span id="projectInfo"></span></div><small id="meta" hidden></small></div>
 <input type="file" id="newPCB" hidden accept=".epcb2,.epru,.epro2,.kicad_pcb"><input type="file" id="newDir" hidden webkitdirectory multiple>
-<div class="row" id="changeBar" hidden><span id="changeNote" role="status"></span><button id="goBack">返回换板前</button></div>
+<div class="row" id="changeBar" hidden><div class="inlineHelp"><span id="changeShort"></span><span id="changeNote" hidden></span></div><button id="goBack">返回换板前</button></div>
 <div id="alert" role="alert" hidden></div>
 <div class="workspace" id="workbench">
  <aside class="card" id="guide" hidden>
@@ -40,17 +40,19 @@
   <div aria-live="polite"><h1 id="guideTitle"></h1><p id="lead"></p><div id="measure"></div><p id="tip"></p></div>
   <div class="guideActions"><button class="primary" id="next"></button><button id="guideRead" hidden>选回刚下载的 DXF</button><p id="readStatus" role="status"></p><button id="guideReport" hidden>保存这次的对比报告</button><div class="row"><button id="prev" class="quiet">上一步</button><button class="quiet" id="edit">自己调条件</button></div></div>
  </aside>
- <aside class="card" id="controls"><div class="row"><h2>装配条件</h2><small>单位 mm</small></div>
+ <aside class="card" id="controls">
+ <div id="focusPanel"><div id="focusLine"><span id="focusKind"></span><h1 id="focusTitle"></h1></div><p id="advice" aria-live="polite"></p><button id="suggest" class="quiet" hidden></button></div>
+ <div class="row conditionHead"><div class="inlineHelp"><h2 id="conditionTitle">装配条件</h2></div><small>mm</small></div>
  <button class="quiet" id="editDraft" hidden>← 编辑底壳初稿</button><div class="field"><label for="inset">每侧内壁内移</label><input type="number" id="inset" min="0" max="100" step="0.01"></div>
  <div class="field"><label for="net">支撑筋最小净距</label><input type="number" id="net" min="0" max="100" step="0.01"></div>
  <div class="field"><label for="minWall">最小壁厚</label><input type="number" id="minWall" min="0" max="100" step="0.01"></div>
  <details id="supportOptions"><summary>指定额外支撑点（可选）</summary><div class="field" id="refRow"><label for="ref">额外支撑位号</label><input id="ref" type="text" maxlength="36" placeholder="可选"></div>
- <p id="sourceNote"></p></details>
+ <p id="sourceNote" hidden></p></details>
  <label id="emptyRow" hidden><input type="checkbox" id="emptyOK"> 我已核对原图，确认没有底层走线和过孔<small>仅对这份板图有效。两项净距记作不适用，仍检查支撑位置。</small></label>
  <div id="modes" class="modes"><button data-mode="0">图纸原值</button><button data-mode="1">收紧净距</button><button data-mode="2">提高壁厚</button><button data-mode="3">空间不足</button></div>
- <p class="hint" id="hint"></p><details id="terms"><summary>这三个数怎么填？</summary><div class="content"><p>每侧内壁内移量填 0 可保留现有内腔。填 0.20，内腔长宽就各缩小 0.40 mm。</p><p>支撑筋和四角支撑台的最小净距是接触面到已读底层走线或过孔边缘要留的距离，默认取 DXF 的 RIB_MIN。</p><p>最小壁厚按你的壳体设计要求填写。填 0 只检查内外轮廓是否分开，不代表满足加工要求。</p></div></details><p id="advice" aria-live="polite"></p><button id="suggest" class="quiet" hidden></button>
+ <p id="hint" hidden></p>
  </aside>
- <section class="card drawing"><div class="row"><h2 id="drawingTitle">装配平面</h2><div class="group"><button data-view="plan">整板</button><button data-view="corner">板角</button><button data-view="rib">支撑筋</button><button data-view="solid">3D 结构</button><button data-view="section">装配剖面</button></div></div>
+ <section class="card drawing"><div class="row viewHead"><div class="inlineHelp"><h2 id="drawingTitle">装配平面</h2></div><div class="group viewTabs"><button data-view="plan">整板</button><button data-view="corner">板角</button><button data-view="rib">支撑筋</button><button data-view="solid">3D 结构</button><button data-view="section">装配剖面</button></div></div>
  <div id="diagram"></div>
  <section id="profile" hidden>
   <div class="row tools"><div class="group"><button id="seatTab" data-section="seat">孔柱配合</button><button data-section="limit">板厚与限位</button></div></div>
@@ -59,7 +61,7 @@
    <div id="seatInfo"><select id="seatPin" aria-label="选择定位柱与安装孔"></select>
     <h2 id="seatResult" aria-live="polite"></h2><p id="seatWhy"></p><dl id="seatDims"></dl></div>
   </div>
-  <div id="fitTrial" hidden><div class="row"><label for="offset">试算中心偏移　<b id="offsetValue"></b></label><div class="group"><button data-offset="0">同心</button><button data-offset="0.15">偏 0.15</button><button data-offset="0.05">偏 0.05</button><button id="restoreFit">按图纸</button></div></div>
+  <div id="fitTrial" hidden><div class="row"><div class="inlineHelp"><label for="offset">试算中心偏移</label><b id="offsetValue"></b></div><div class="group"><button data-offset="0">同心</button><button data-offset="0.15">偏 0.15</button><button data-offset="0.05">偏 0.05</button><button id="restoreFit">按图纸</button></div></div>
    <input type="range" min="0" max="0.5" step="any" id="offset"><p id="trialNote"></p></div>
   <div id="limitSection" hidden>
    <h2 id="tolResult"></h2><div id="toleranceBody"><p id="allowed"></p>
@@ -71,11 +73,11 @@
  <section id="solid" hidden>
   <div class="row tools"><div class="group"><button data-pose="join">装配</button><button data-pose="split">分解</button><button data-pose="case">只看底壳</button></div><div class="row"><button id="portFace" hidden>正视开孔</button><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="wallToggle">隐藏侧壁</button><button id="home">复位</button></div></div>
   <canvas tabindex="0" id="model" aria-label="板壳结构示意。拖动或方向键旋转，滚轮或加减号缩放，按住 Shift 拖动平移，双击复位。"></canvas>
-  <small id="modelHint">拖动旋转 · 滚轮缩放 · Shift 拖动平移 · 双击复位</small>
+  <small id="modelHint" hidden>拖动旋转 · 滚轮缩放 · Shift 拖动平移 · 双击复位</small>
   <details id="heights"><summary id="zLabel">高度假设</summary><div class="content"><p>PCB 厚度取自板图。底壳轮廓、定位柱剖面与位置、支撑面来自当前图纸。单位 mm。可编辑项只影响示意图。启用开孔时，支撑高度与侧壁高度由开孔设置决定。</p>
   <div id="zFields"></div><button id="defaultZ">恢复演示高度</button></div></details>
  </section>
- <div class="legend" id="legend"><span>PCB</span><span>底壳</span><span id="ribLegend">支撑筋</span><span id="copperLegend">底层走线与过孔</span></div><p id="caption"></p>
+ <div class="legend" id="legend"><span>PCB</span><span>底壳</span><span id="ribLegend">支撑筋</span><span id="copperLegend">底层走线与过孔</span></div><p id="caption" hidden></p><p id="drawingNote" role="status" hidden></p>
  <div class="choices" id="quick"></div></section>
 </div>
 <section class="card" id="reviewPanel" hidden aria-label="改版要求核对">
@@ -84,20 +86,20 @@
  <details id="reviewDetail"><summary>核对板框、孔位和各接口焊盘</summary><p id="reviewProfile"></p><div id="reviewChecks"></div><p id="reviewLimit"></p></details>
 </section>
 <section id="portResult" class="card" hidden>
- <p id="caseDiff" role="status" hidden></p>
+ <p id="caseDiff" hidden></p>
  <div id="twinBar" class="row" hidden><span id="twinTip"></span><button id="twinWrong" hidden>试试移错接口</button><button id="twinNext" class="primary"></button></div>
  <div class="row portNav"><div id="portTabs" role="group" aria-label="选择开孔位号"></div><button id="portAdd" class="quiet">＋ 添加接口</button></div>
- <div class="row"><h2 id="portTitle"></h2><div class="row"><button id="portEdit" class="quiet">编辑参数</button><button id="portOffset">试一下错开 2 mm</button><button id="portAlign">重新对齐开孔</button></div></div>
- <div class="portSplit"><div id="portChart"></div><div><b id="portStatus" role="status"></b><p id="portDiff"></p><div id="portFacts"></div><p id="portHelp" class="fail"></p><p id="portOrigin"></p></div></div>
- <div id="webPanel" hidden><div id="webChart"></div><div><b id="webTitle"></b><p id="webDetail"></p><p id="webAdvice"></p><div id="webOthers"></div><details id="pcbBrief" hidden><summary>给画板 AI 的改版要求</summary><textarea id="pcbTask" readonly aria-label="给画板 AI 的改版要求"></textarea><button id="copyPCB">复制改版要求</button> <button id="reviewStart" class="primary">锁定这份要求</button> <small id="copyStatus" role="status"></small></details></div></div>
+ <div class="row"><div class="inlineHelp"><h2 id="portTitle"></h2><small id="portBasis"></small></div><div class="row"><button id="portEdit" class="quiet">编辑参数</button><button id="portOffset">试一下错开 2 mm</button><button id="portAlign">重新对齐开孔</button></div></div>
+ <div class="portSplit"><div id="portChart"></div><div><b id="portStatus" role="status"></b><p id="portDiff"></p><div id="portFacts"></div><p id="portHelp" class="fail"></p><p id="portOrigin" hidden></p></div></div>
+ <div id="webPanel" hidden><div id="webChart"></div><div><div class="inlineHelp"><b id="webTitle"></b><p id="webDetail" hidden></p></div><p id="webAdvice"></p><div id="webOthers"></div><details id="pcbBrief" hidden><summary>给画板 AI 的改版要求</summary><textarea id="pcbTask" readonly aria-label="给画板 AI 的改版要求"></textarea><button id="copyPCB">复制改版要求</button> <button id="reviewStart" class="primary">锁定这份要求</button> <small id="copyStatus" role="status"></small></details></div></div>
 </section>
 <section id="results" hidden>
  <button id="more" class="quiet" aria-controls="detailsArea" aria-expanded="false">展开完整复核结果</button>
  <div id="detailsArea">
-<div class="row section"><h1 id="verdict" aria-live="polite"></h1><small>长度 mm　面积 mm²</small></div>
- <div class="card flat"><div class="scroller" id="compare"></div><p id="trade"></p><div id="issues"></div></div>
- <div class="row section"><h2 id="selection"></h2><span id="selectionStatus"></span></div>
- <div class="card"><div id="facts"></div><p id="why"></p><p id="coverage"></p><div class="row actions"><div><button id="download" class="primary">导出候选 DXF</button> <button id="recheck">回读下载的 DXF</button><input id="readFile" type="file" hidden accept=".dxf"></div><div><button id="report">保存对比报告</button> <button id="orig">导出条件图</button></div></div><p id="message" role="status"></p></div>
+<div id="picked" class="card"><div class="row pickedHead"><div class="inlineHelp"><h2 id="selection"></h2><span id="selectionStatus"></span><span id="checkBasis" hidden></span></div><small>单位 mm</small></div>
+ <div id="facts"></div><p id="why"></p><p id="coverage"></p><div class="row actions"><div><button id="download" class="primary">导出候选 DXF</button> <button id="recheck">回读下载的 DXF</button><input id="readFile" type="file" hidden accept=".dxf"></div><div><button id="report">保存对比报告</button> <button id="orig">导出条件图</button></div></div><p id="message" role="status"></p></div>
+ <details id="compareDetail"><summary><span>对比方案</span><small id="verdict"></small></summary>
+ <div class="scroller" id="compare"></div><p id="trade"></p><div id="issues"></div></details>
  <details id="ai"><summary>用自己的 AI 提案复核</summary><div class="content"><p>先检查下方任务是否适合分享，再复制给任意模型。页面不会自动联网。请将回复中的尺寸 JSON 粘贴到第二个框。</p><textarea id="task" readonly aria-label="发给模型的任务"></textarea><button id="copy">复制当前任务</button><textarea id="raw" aria-label="模型尺寸提案" placeholder="粘贴模型返回的 JSON"></textarea><button id="apply" class="primary">本机复核提案</button> <span id="answer" role="status"></span></div></details>
  <details id="history"><summary id="historicalTitle"></summary><div class="scroller" id="previous"></div><p>仅重算 2.0.0 原任务 FB20-CASE-A-r2 的七份历史回答。新增壁厚条件由本机检查，不计为新厂商实测。</p></details>
  <details><summary>尺寸依据、使用方法和检查范围</summary><div class="content"><p id="source"></p>
@@ -107,17 +109,17 @@
  <p>按顶面 SW 数字位号原点检查支撑。可选位号使用顶层焊盘中心外接框的中心作为额外支撑点，需设计者确认。未识别支撑点、底层直线或过孔时暂停判定。仅当读取结果只有顶层、未发现漏读且本人确认原图时，空的底层走线和过孔项可记为不适用。壁厚下限和额外位号仅保存在报告中，独立重开时需重新指定。候选 DXF 仅重建约定参考层，请保留原图。</p>
  <p>仅供局部装配设计参考。最多核对 16 处侧壁矩形开孔、直插包络和同侧孔间留量。跨侧壁不比较孔间距。未验证焊点、器件实体、铺铜、整机碰撞、加工、强度、热性能或实物装配。不可直接投产。</p></div></details>
 </div></section>
-<footer>Far Bridge · 遥远的桥　 /　离线开发版　 ·　所有计算留在本机</footer>
+<footer>Far Bridge　·　<span id="version"></span>　·　仅在本机计算</footer>
 </main>
 <dialog id="portDialog" aria-labelledby="portHead">
  <div class="row"><h2 id="portHead">侧壁接口开孔</h2><button class="quiet" id="portCancel">取消</button></div>
- <p>先选接口和插入面，再填需要穿过侧壁的插头尺寸。坐标来自 PCB，机械尺寸请查图纸或实测。单位 mm。</p>
+ <p>机械尺寸请查图纸或实测，单位 mm。</p>
  <div class="portGrid"><label>接口位号<select id="portRef"></select></label><label>开孔侧壁<select id="portSide"></select></label></div>
  <p id="portAnchor"></p><p id="portReview" hidden></p><div id="portMain" class="portGrid"></div>
  <details id="portMore"><summary>插入深度、位置偏差与壳体高度</summary><div class="portGrid" id="portExtra"></div>
  <p id="sharedDimensions" hidden>多个开孔共用同一底壳。<label><input id="editShared" type="checkbox"> 修改整壳高度并重新检查所有开孔</label></p>
- <p>轴高自 PCB 顶面起算。端面距离从基准向所选侧壁量，允许内缩指插头能伸进壳体外表面的最大距离。沿边修正向 +X 或 +Y 为正。支撑面与侧壁高度从底壳内底面起算。</p>
- <p>改动下方两项会挪动窗口，板子保持不动。设为 0 可按当前插接轴心布置。</p><div class="portGrid"><label class="field">开孔沿边偏移<input type="number" step="any" id="portU"></label><label class="field">开孔竖向偏移<input type="number" step="any" id="portZ"></label></div></details>
+ <p>支撑面与侧壁高度从底壳内底面起算。</p>
+ <p>偏移量只移动开孔。填 0 可对齐插接轴心。</p><div class="portGrid"><label class="field">开孔沿边偏移<input type="number" step="any" id="portU"></label><label class="field">开孔竖向偏移<input type="number" step="any" id="portZ"></label></div></details>
  <div class="row"><button id="portTrial">填入演示假设</button><label><input id="portConfirm" type="checkbox"> 我已核对方向、基准和全部尺寸</label></div>
  <p id="portPreview" role="status"></p><div class="row"><button class="quiet" id="portRemove">移除开孔</button><button id="portKeep">只复核原窗口</button><button class="primary" id="portApply">生成开孔并复核</button></div>
 </dialog>

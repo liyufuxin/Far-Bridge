@@ -54,7 +54,7 @@ module.exports=async function testPorts({p,click,wait,dl,upload,noOverflow,scree
  const pick=async name=>{await p.waitForSelector('#fbChoose:visible');const names=await p.locator('#fbPickBoard option').allTextContents();assert.equal(names.length,2);const i=names.findIndex(a=>a.endsWith(name));assert(i>=0);await p.selectOption('#fbPickBoard',{index:i});await p.click('#fbChoose button[value=ok]')};
  await p.click('#newDraft');await choose('#pickDraftDir',temp);await pick('Top.epcb2');await p.waitForSelector('#draftParams:visible');await p.fill('#draftRef','D1');await click('#makeDraft');
  assert(await p.isVisible('#emptyRow'));assert(!await p.isChecked('#emptyOK'));assert(!await p.evaluate(()=>state.candidates.some(c=>c.pass)));
- await p.check('#emptyOK');await wait();assert.match(await p.innerText('#compare'),/不适用/);await p.click('[data-choice=area]');assert(!await p.isDisabled('#download'));
+ await p.check('#emptyOK');await wait();await p.click('#compareDetail summary');assert.match(await p.innerText('#compare'),/不适用/);await p.click('[data-choice=area]');assert(!await p.isDisabled('#download'));
  const single=JSON.parse(await dl('report'));assert(single.conditions.confirmTopOnly);assert.equal(single.source.document.hashScope,'selected-pcb');assert.equal(single.source.boardSHA256,sha(read('../samples/SMD.epcb2')));await screenshot('top-only');
  await p.click('#portOpen');assert.equal(await p.inputValue('#port-w'),'');assert(await p.isDisabled('#portApply'));await p.click('#portTrial');await click('#portApply');const draftPort=await calc();
  await p.click('#editDraft');await p.fill('#draft-clearance','0.8');await click('#makeDraft');assert.deepEqual((await calc()).window,draftPort.window);assert(!await p.isChecked('#emptyOK'));

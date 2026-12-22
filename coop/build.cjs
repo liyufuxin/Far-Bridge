@@ -3,7 +3,7 @@ const {read,sha,examples,historical,cfg}=require('./fixtures.cjs'),fs=require('n
 const lib=['outline','pour-geometry','copper','formats','pro-project','bundle','dxf-base','case-dxf','case-mate','case-task'].map(name=>read('../'+name+'.js')).concat(read('engine.js'),read('ports.js'),read('check.js'),read('board-review.js'),read('draft.js'),read('raster.js'),read('structure.js'),read('section.js')).join('\n');
 const twin=require('./port-fixtures.cjs').twins();
 const data={cfg,twin:{cards:twin.cards,src:twin.src},archive:historical.map(({src,shellFile,history})=>({src,shellFile,history:history.map(({id,vendor,raw})=>({id,vendor,raw}))})),examples:examples.map(e=>({...e,pcb:Object.fromEntries(['outline','mounting','lines','vias','mountingRefs','thickness','omitted','format','cutouts','pads','skipped','layers','pours','filled'].map(k=>[k,e.pcb[k]])),history:e.history.map(({id,vendor,raw})=>({id,vendor,raw}))}))};
-const replace={STYLE:read('style.css'),LIBS:lib,APP:[read('app.js'),read('draft-ui.js'),read('ports-ui.js'),read('review-ui.js'),read('guide.js')].join('\n'),BRAND:read('brand.svg').trim(),DATA:JSON.stringify(data).replaceAll('<','\\u003c')};
+const replace={STYLE:read('style.css')+'\n'+read('workspace.css'),LIBS:lib,APP:[read('app.js'),read('draft-ui.js'),read('ports-ui.js'),read('review-ui.js'),read('hints.js'),read('guide.js')].join('\n'),BRAND:read('brand.svg').trim(),DATA:JSON.stringify(data).replaceAll('<','\\u003c')};
 const html=read('index.html').replace(/__(STYLE|LIBS|APP|BRAND|DATA)__/g,(_,k)=>replace[k]).replaceAll('\r\n','\n');
 const out=path.resolve(process.argv[2]||path.join(__dirname,'dist'));
 fs.mkdirSync(out,{recursive:true});const name='Far-Bridge-'+cfg.version+'.html';fs.writeFileSync(path.join(out,name),html);
@@ -86,6 +86,7 @@ write('先读我.txt',`Far Bridge ${cfg.version}  |  板壳协同 · 离线体�
 解压后双击 ${name}，用 Edge 或 Chrome 打开。只体验演示也可以单独复制这份 HTML，无需联网、安装或注册。
 
 第一次用
+标题旁的 ⓘ 和带点线的术语可查看说明。鼠标悬停或用 Tab 聚焦，点击可固定。再点一次、点空白或按 Esc 收起。先看当前结论和图纸，需要时展开下方「对比方案」。
 跟着左侧蓝色按钮走四步。看橙色重叠区，比较两种改图，把壁厚要求提高，再下载候选图并选回它复核。
 第三步切到「只看底壳」，点图下的「修改前」和「多留支撑面」，观察支撑筋给哪些位置让了路。橙色直柱定位，四角的绿色小台托板，中间的筋支撑按键或旋钮。四个小台也参与避让检查。选「支撑筋」可以对照走线与过孔。
 拖动 3D 模型可旋转，滚轮缩放，Shift 拖动平移，双击复位。键盘方向键、加减号和 Home 也可操作。
