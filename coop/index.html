@@ -30,8 +30,22 @@
  <div id="modes" class="modes"><button data-mode="0">图纸原值</button><button data-mode="1">收紧净距</button><button data-mode="2">提高壁厚</button><button data-mode="3">空间不足</button></div>
  <p class="hint" id="hint"></p><details id="terms"><summary>这三个数怎么填？</summary><div class="content"><p>每侧内壁内移量填 0 可保留现有内腔。填 0.20，内腔长宽就各缩小 0.40 mm。</p><p>支撑筋最小净距是支撑面到已读底层走线或过孔边缘要留的距离，默认取 DXF 的 RIB_MIN。</p><p>最小壁厚按你的壳体设计要求填写。填 0 只检查内外轮廓是否分开，不代表满足加工要求。</p></div></details><p id="advice" aria-live="polite"></p><button id="suggest" class="quiet" hidden></button>
  </aside>
- <section class="card drawing"><div class="row"><h2 id="drawingTitle">装配平面</h2><div class="group"><button data-view="plan">整板</button><button data-view="corner">板角</button><button data-view="rib">支撑筋</button><button data-view="solid">3D 结构</button></div></div>
+ <section class="card drawing"><div class="row"><h2 id="drawingTitle">装配平面</h2><div class="group"><button data-view="plan">整板</button><button data-view="corner">板角</button><button data-view="rib">支撑筋</button><button data-view="solid">3D 结构</button><button data-view="section">Z 向剖面</button></div></div>
  <div id="diagram"></div>
+ <section id="profile" hidden>
+  <div class="row tools"><div class="group"><button data-section="seat">柱根落座</button><button data-section="limit">板厚与限位</button></div></div>
+  <div id="seatSection">
+   <div id="seatChart"></div>
+   <div id="seatInfo"><select id="seatPin" aria-label="选择定位柱与安装孔"></select>
+    <h2 id="seatResult" aria-live="polite"></h2><p id="seatWhy"></p><dl id="seatDims"></dl></div>
+  </div>
+  <div id="limitSection" hidden>
+   <h2 id="tolResult"></h2><div id="toleranceBody"><p id="allowed"></p>
+   <label class="row" for="thickness">试一试不同板厚 <b id="thicknessValue"></b></label>
+   <input id="thickness" type="range" step="any"><div class="row"><button id="thin"></button><button id="atSplit"></button><button id="thick"></button></div>
+   <div id="gapBars" aria-live="polite"></div><p id="limitHint"></p></div>
+  </div>
+ </section>
  <section id="solid" hidden>
   <div class="row tools"><div class="group"><button data-pose="join">装配</button><button data-pose="split">分解</button><button data-pose="case">只看底壳</button></div><div class="row"><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="wallToggle">隐藏侧壁</button><button id="home">复位</button></div></div>
   <canvas tabindex="0" id="model" aria-label="板壳结构示意。拖动或方向键旋转，滚轮或加减号缩放，按住 Shift 拖动平移，双击复位。"></canvas>
@@ -39,7 +53,7 @@
   <details id="heights"><summary id="zLabel">高度假设</summary><div class="content"><p>PCB 厚度取自板图。底壳轮廓、柱位、柱根圆角和支撑面来自当前图纸。下列高度未在图纸中定义，单位 mm。仅改变示意图，不改变五项检查或 DXF。</p>
   <div id="zFields"></div><button id="defaultZ">恢复演示高度</button></div></details>
  </section>
- <div class="legend"><span>PCB</span><span>底壳</span><span id="ribLegend">支撑筋</span><span id="copperLegend">底层走线与过孔</span></div><p id="caption"></p>
+ <div class="legend" id="legend"><span>PCB</span><span>底壳</span><span id="ribLegend">支撑筋</span><span id="copperLegend">底层走线与过孔</span></div><p id="caption"></p>
  <div class="choices" id="quick"></div></section>
 </div>
 <section id="results" hidden>

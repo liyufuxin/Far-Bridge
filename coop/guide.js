@@ -44,18 +44,32 @@ function restore(){
  $('results').hidden=false;$('history').hidden=true;buttons('board',b=>b.setAttribute('aria-pressed',false));
  buttons('mode',(b,i)=>{b.hidden=i!=='0';b.setAttribute('aria-pressed',false)});select(back.selected);
 }
-function refreshPanel(){
- const {baseline,opts,candidates,issues,points}=state,ok=candidates.filter(p=>p.pass),[area,gap]=ok;
- const active=step>=0;
- $('guide').hidden=!active;$('controls').hidden=active;$('more').hidden=!active;
+function showChoices(){
+ if(!state||!selected)return;
  $('quick').hidden=step===0||step===3;
  const options=rows();
  if(!options.includes(selected))options.push(selected);
- $('quick').innerHTML=options.map(p=>`<button aria-pressed="${selected===p}" data-choice="${esc(p.id)}">${esc(p.label)}<small class="${p.r.xy.ok?'pass':'fail'}">${p.r.xy.value<0?'重叠':'净距'} ${fmt(Math.abs(p.r.xy.value),4)} mm</small></button>`).join('');
+ $('quick').innerHTML=options.map(p=>{
+  const {xy,seat,limit,rib}=p.r;
+  let ok=xy.ok,value=`${xy.value<0?'重叠':'净距'} ${fmt(Math.abs(xy.value),4)} mm`;
+  if(view==='section'&&sectionTab==='seat'){
+   ok=seat.ok;value=`下沉 ${fmt(p.proposal.relief)} mm`;
+  }else if(view==='section'){
+   ok=limit.ok;value=ok===null?'限位待核':ok?`${limit.groups.length} 组限位通过`:'限位超限';
+  }else if(view==='rib'){
+   ok=rib.ok;value=`支撑 ${fmt(p.area,2)} mm²`;
+  }
+  return `<button aria-pressed="${selected===p}" data-choice="${esc(p.id)}">${esc(p.label)}<small class="${ok?'pass':'fail'}">${value}</small></button>`;
+ }).join('');
  $('quick').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
 
   select(options[i]);$('quick').querySelectorAll('button')[i]?.focus({preventScroll:true});
  });
+}
+function refreshPanel(){
+ const {baseline,opts,candidates,issues,points}=state,ok=candidates.filter(p=>p.pass),[area,gap]=ok;
+ const active=step>=0;
+ $('guide').hidden=!active;$('controls').hidden=active;$('more').hidden=!active;
  if(!active){
   expand(true);$('suggest').hidden=false;
   if(!points.length){

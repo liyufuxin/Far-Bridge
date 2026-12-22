@@ -38,6 +38,24 @@ async function test(channel){
   await p.click('#more');const report=JSON.parse(await dl('report'));assert.equal(report.previewOnly.wallHeight,13);assert.equal(report.conditions.minWall,1.5);
   await p.click('#more');await p.click('#defaultZ');await p.click('#heights summary');assert(initial===await frame());
   for(const width of [320,390,768,900]){await p.setViewportSize({width,height:850});await noOverflow();if(width===390)await screenshot('phone')}
+  await p.setViewportSize({width:1340,height:970});
+  await p.click('[data-view=section]');assert.match(await p.innerText('#seatWhy'),/0.00026648/);await screenshot('seat');
+  await p.click('[data-choice=base]');assert.match(await p.innerText('#seatResult'),/0.1997/);assert.match(await p.innerText('#quick'),/下沉/);await screenshot('interference');
+  await p.click('[data-section=limit]');await p.click('#thin');assert.match(await p.innerText('#gapBars'),/0.300 – 0.400/);assert.match(await p.innerText('#limitHint'),/超限 0.100/);
+  await p.click('[data-choice=area]');assert.match(await p.innerText('#gapBars'),/0.200 – 0.300/);
+  await p.click('#atSplit');assert.equal(await p.locator('.gapSample').count(),2);await screenshot('limits');
+  await p.click('#thick');assert.match(await p.innerText('#gapBars'),/0.100 – 0.200/);
+  await p.locator('#thickness').evaluate(e=>{e.value='1.526';e.dispatchEvent(new Event('input'))});
+  assert.match(await p.innerText('#thicknessValue'),/1.526/);assert.match(await p.innerText('#gapBars'),/0.174 – 0.274/);
+  await p.click('#more');assert.equal((await dl('download')).toString(),run(examples[0],.2,.18,1.5).candidates[0].dxf);
+  for(const jump of ['seat','limit','rib','corner']){await p.click(`[data-jump="${jump}"]`);assert(await p.isVisible(jump==='seat'?'#seatSection':jump==='limit'?'#limitSection':'#diagram'))}
+  await p.click('#more');await p.click('[data-view=section]');
+  for(const w of [320,390,900]){await p.setViewportSize({width:w,height:865});await p.click('[data-section=limit]');await noOverflow();await p.click('[data-section=seat]');await noOverflow()}
+  await p.click('[data-view=solid]');await p.setViewportSize({width:1340,height:970});await p.click('#home');assert.equal(initial,await frame());
+  const width=await p.locator('#model').evaluate(c=>c.width);
+  await p.mouse.move(box.x+250,box.y+155);await p.keyboard.down('Shift');await p.mouse.down();await p.mouse.move(box.x+300,box.y+176,{steps:4});await p.mouse.up();await p.keyboard.up('Shift');
+  assert(await frame()!==initial);assert.equal(width,await p.locator('#model').evaluate(c=>c.width));await p.click('#home');assert.equal(initial,await frame());
+  console.log(channel,'Z section, matching both stops, exports, pan and high quality restore OK');
   await p.setViewportSize({width:1340,height:970});await p.click('#prev');await tourReady(2);assert.match(await p.innerText('#measure'),/0.1623/);
   await p.click('#next');await tourReady(3);await p.click('#next');await tourReady(4);
   const sample=await dl('next');assert.equal(sample.toString(),run(examples[0],.2,.18,1.5).candidates[0].dxf);
@@ -45,6 +63,10 @@ async function test(channel){
   await readTour(Buffer.from(run(examples[0]).candidates[1].dxf),'未匹配');await readTour(sample,'复核完成');assert.equal(JSON.parse(await dl('guideReport')).selected,'area');await readTour(Buffer.from('broken'),'无法复核');assert(!/通过/.test(await p.innerText('#guideTitle')));
   await p.click('[data-board="1"]');await tourReady(1);assert.match(await p.innerText('#measure'),/0.5180/);await p.click('#next');await p.click('#next');await tourReady(3);
   assert.match(await p.innerText('#lead'),/1.7260/);assert.match(await p.innerText('#measure'),/1.8047/);assert(await frame()!==initial);
+  await p.click('[data-view=section]');assert.equal(await p.locator('#seatPin option').count(),2);
+  await p.selectOption('#seatPin',{index:1});const pin=await p.inputValue('#seatPin');await p.click('[data-choice=base]');
+  assert.equal(pin,await p.inputValue('#seatPin'));assert.match(await p.innerText('#seatResult'),/0.2031/);
+  await p.click('[data-choice=area]');await p.click('[data-section=limit]');await p.click('#atSplit');assert.equal(await p.locator('.gapSample').count(),2);
   await p.click('#next');await tourReady(4);await readTour(await dl('next'),'复核完成');
   await p.click('#skip');await wait();await p.click('#tour');await tourReady(1);await p.click('#edit');await wait();
   await p.click('#load');assert.equal((await dl('template')).toString(),examples[0].src);
@@ -76,7 +98,7 @@ async function test(channel){
    await p.fill('#raw',JSON.stringify(target.candidates[0].proposal));await p.click('#apply');assert.equal(await p.isDisabled('#download'),false);
    await p.fill('#raw',JSON.stringify({...target.candidates[0].proposal,limit:[1.75,1.6,2.2]}));await p.click('#apply');assert(await p.isDisabled('#download'));assert.match(await p.innerText('#answer'),/限位/);
    await p.fill('#raw','{"ok":true}');await p.click('#apply');assert.match(await p.innerText('#answer'),/未接收/);assert(await p.isDisabled('#download'));
-   await load([e.boardFile,e.shellFile]);assert.equal(await p.inputValue('#ref'),e.ref);assert(!await p.locator('#history').isVisible());assert.equal(await p.inputValue('#raw'),'');
+   await load([e.boardFile,e.shellFile]);await p.click('[data-view=section]');assert(await p.isVisible('#seatSection'));assert(!/NaN|Infinity/.test(await p.innerText('#profile')));await p.click('[data-view=plan]');assert.equal(await p.inputValue('#ref'),e.ref);assert(!await p.locator('#history').isVisible());assert.equal(await p.inputValue('#raw'),'');
    await p.fill('#inset','0.20');await p.fill('#net','0.18');await p.fill('#minWall','1.00');await wait();
    const raw=await dl('download');assert.equal(raw.toString(),target.candidates[0].dxf);await upload(raw);assert.match(await p.innerText('#message'),/与选中方案的尺寸和复核结果一致/);
    console.log(channel,e.id,'download vs report, roundtrip, wall, space, AI and independent input OK');

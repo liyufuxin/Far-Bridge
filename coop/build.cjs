@@ -1,6 +1,6 @@
 'use strict';
 const {read,sha,examples,cfg}=require('./fixtures.cjs'),fs=require('node:fs'),path=require('node:path');
-const lib=['outline','pour-geometry','copper','formats','pro-project','bundle','dxf-base','case-dxf','case-mate','case-task'].map(name=>read('../'+name+'.js')).concat(read('engine.js'),read('check.js'),read('structure.js')).join('\n');
+const lib=['outline','pour-geometry','copper','formats','pro-project','bundle','dxf-base','case-dxf','case-mate','case-task'].map(name=>read('../'+name+'.js')).concat(read('engine.js'),read('check.js'),read('raster.js'),read('structure.js'),read('section.js')).join('\n');
 const data={cfg,examples:examples.map(e=>({...e,pcb:Object.fromEntries(['outline','mounting','lines','vias','mountingRefs','thickness','omitted','format','cutouts','pads'].map(k=>[k,e.pcb[k]])),history:e.history.map(({id,vendor,raw})=>({id,vendor,raw}))}))};
 const replace={STYLE:read('style.css'),LIBS:lib,APP:[read('app.js'),read('guide.js')].join('\n'),BRAND:read('brand.svg').trim(),DATA:JSON.stringify(data).replaceAll('<','\\u003c')};
 const html=read('index.html').replace(/__(STYLE|LIBS|APP|BRAND|DATA)__/g,(_,k)=>replace[k]).replaceAll('\r\n','\n');
@@ -39,6 +39,9 @@ write('先读我.txt',`Far Bridge ${cfg.version}  |  板壳协同 · 离线体�
 跟着左侧蓝色按钮走四步。看橙色重叠区，比较两种改图，把壁厚要求提高，再下载候选图并选回它复核。
 第三步切到「只看底壳」，点图下的「修改前」和「多留支撑面」，观察支撑筋给哪些位置让了路。选「支撑筋」可以对照走线与过孔。
 拖动 3D 模型可旋转，滚轮缩放，Shift 拖动平移，双击复位。键盘方向键、加减号和 Home 也可操作。
+
+查看 Z 向剖面
+点「Z 向剖面」看柱根和孔口。切换「修改前」和候选方案，比较定位柱要下沉多少才能让板子落到底。「板厚与限位」中可拖动滑块试算不同板厚。到分界值时同时显示两组结果。滑块不修改图纸、复核要求或报告。
 
 试自己的工程
 右上角点「检查我的工程」。同时或分开选择 PCB 和配套的毫米制底壳 DXF。底壳需包含约定的 FB_* 图层。只有 PCB 可以先下载示例 DXF，看图层如何绘制。实际尺寸必须按自己的外壳填写。

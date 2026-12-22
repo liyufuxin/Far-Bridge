@@ -27,7 +27,6 @@ const FBStructure=(()=>{
  const C=typeof module==='undefined'?contour:require('../outline').contour;
  const defaults={floor:1.6,seatHeight:3,wallHeight:8,pinHeight:2.6};
  const labels={floor:'底板厚度',seatHeight:'支撑筋高',wallHeight:'侧壁高',pinHeight:'柱顶高出支撑面'};
- const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
  const unit=v=>{const d=Math.hypot(...v);return v.map(x=>x/d)};
  function mesh(state,p,z,pose,walls){
@@ -80,8 +79,16 @@ const FBStructure=(()=>{
  }
  function mount(canvas){
   const el=id=>document.getElementById(id),ctx=canvas.getContext('2d');
-  let z={...defaults},state,p,pose='split',walls=true,frame=0,triangles=[],xAxis,yAxis,zoom,dx,dy,drag=null,buffer,depth;
+  let z={...defaults},state,p,pose='split',walls=true,frame=0,scene,xAxis,yAxis,zoom,dx,dy,drag=null,wheelTimer=0;
+  const render=FBRaster.renderer(canvas,ctx);
+  function stop(){
+   drag=null;clearTimeout(wheelTimer);wheelTimer=0;
+  }
+  function clearScene(){
+   stop();scene=null;ctx.clearRect(0,0,canvas.width,canvas.height);
+  }
   function home(){
+   stop();
    xAxis=unit([1,.38,0]);const normal=unit([.38,-1,.85]);yAxis=cross(normal,xAxis);
    zoom=1;dx=dy=0;request();
   }
@@ -93,38 +100,8 @@ const FBStructure=(()=>{
    yAxis=unit(cross(cross(xAxis,yAxis),xAxis));
   }
   function draw(){
-   frame=0;if(!state||!triangles.length||!canvas.clientWidth)return;
-   const ratio=Math.min(2.5,Math.max(2,window.devicePixelRatio)),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);
-   if(!buffer||w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h;buffer=ctx.createImageData(w,h);depth=new Float32Array(w*h)}
-   const img=buffer.data;img.fill(0);depth.fill(-Infinity);
-   const eye=cross(xAxis,yAxis),lo=[Infinity,Infinity,-Infinity,-Infinity];
-   const projected=triangles.map(([a,b,c,n,color])=>{
-    const q=[a,b,c].map(pt=>{
-     const x=dot(pt,xAxis),y=-dot(pt,yAxis);
-     lo[0]=Math.min(x,lo[0]);lo[1]=Math.min(y,lo[1]);lo[2]=Math.max(x,lo[2]);lo[3]=Math.max(y,lo[3]);return [x,y,dot(pt,eye)];
-    });
-    const light=.76+.26*dot(n,yAxis)-.16*dot(n,xAxis)+.12*dot(n,eye);
-    return [...q,color.map(v=>v*light)];
-   });
-   const scale=.91*zoom*Math.min(w/(lo[2]-lo[0]),h/(lo[3]-lo[1]));
-   const cx=w/2+ratio*dx-scale*(lo[0]+lo[2])/2,cy=h/2+ratio*dy-scale*(lo[1]+lo[3])/2;
-   // Affine depth interpolation per pixel avoids painter-order artefacts at grazing angles.
-   for(const [a,b,c,col] of projected){
-    const x=cx+a[0]*scale,y=cy+a[1]*scale,u=cx+b[0]*scale,v=cy+b[1]*scale,l=cx+c[0]*scale,m=cy+c[1]*scale;
-    const den=(u-x)*(m-y)-(l-x)*(v-y);if(Math.abs(den)<1e-8)continue;
-    const x0=Math.max(0,Math.ceil(Math.min(x,u,l))),x1=Math.min(w-1,Math.floor(Math.max(x,u,l)));
-    const y0=Math.max(0,Math.ceil(Math.min(y,v,m))),y1=Math.min(h-1,Math.floor(Math.max(y,v,m)));
-    const du=(m-y)/den,dv=(y-v)/den;
-    for(let j=y0;j<=y1;j++){
-     let s=((x0-x)*(m-y)-(j-y)*(l-x))/den,t=((u-x)*(j-y)-(v-y)*(x0-x))/den;
-     for(let i=x0,k=j*w+x0;i<=x1;i++,k++,s+=du,t+=dv){
-      if(s< -1e-8||t< -1e-8||s+t>1.00000001)continue;
-      const d=a[2]+s*(b[2]-a[2])+t*(c[2]-a[2]);if(d<depth[k])continue;
-      depth[k]=d;const off=k*4;img[off]=col[0];img[off+1]=col[1];img[off+2]=col[2];img[off+3]=255;
-     }
-    }
-   }
-   ctx.putImageData(buffer,0,0);
+   frame=0;if(!scene||!canvas.clientWidth)return;
+   render(scene,!!(drag||wheelTimer),xAxis,yAxis,cross(xAxis,yAxis),zoom,dx,dy);
   }
   function request(){if(!frame)frame=requestAnimationFrame(draw)}
   function rebuild(){
@@ -137,18 +114,23 @@ const FBStructure=(()=>{
     if(!(board.thickness>0))throw Error('板图缺少厚度，请补齐后查看 3D');
     if(z.seatHeight<p.proposal.relief||z.pinHeight<s.fillet-p.proposal.relief)throw Error('演示高度容不下柱根圆角，请调整支撑筋高或柱顶高度');
     if(!p.r.wall.ok&&p.r.wall.value<=.002)throw Error('内腔越过外壁，请先在平面图修正轮廓');
-    triangles=mesh(state,p,z,pose,walls);
+    scene=FBRaster.prepare(mesh(state,p,z,pose,walls));
     el('caption').textContent=`${p.label} · 板厚 ${board.thickness} mm · ${s.pins.length} 根定位柱 · ${p.proposal.ribs.length} 段支撑筋。仅示意，不作整机碰撞判定。`;
     request();
-   }catch(e){triangles=[];ctx.clearRect(0,0,canvas.width,canvas.height);el('caption').textContent=e.message}
+   }catch(e){clearScene();el('caption').textContent=e.message}
   }
   function setPose(k){pose=k;rebuild()}
   function zoomBy(factor,x=0,y=0){const old=zoom;zoom=Math.max(.5,Math.min(10,zoom*factor));dx=x+(dx-x)*zoom/old;dy=y+(dy-y)*zoom/old;request()}
   canvas.onpointerdown=e=>{if(e.button!==0||drag)return;canvas.setPointerCapture(e.pointerId);drag=e};
   canvas.onpointermove=e=>{if(!drag||drag.pointerId!==e.pointerId)return;const x=e.clientX-drag.clientX,y=e.clientY-drag.clientY;drag=e;
    if(e.shiftKey){dx+=x;dy+=y}else rotate(x*.009,-y*.009);request()};
-  canvas.onlostpointercapture=()=>{drag=null};canvas.ondblclick=home;
-  canvas.onwheel=e=>{e.preventDefault();zoomBy(Math.exp(-e.deltaY*.0014),e.offsetX-canvas.clientWidth/2,e.offsetY-canvas.clientHeight/2)};
+  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+   if(drag?.pointerId===e.pointerId){drag=null;request()}
+  };
+  canvas.ondblclick=home;
+  canvas.onwheel=e=>{e.preventDefault();clearTimeout(wheelTimer);
+   wheelTimer=setTimeout(()=>{wheelTimer=0;request()},90);
+   zoomBy(Math.exp(-e.deltaY*.0014),e.offsetX-canvas.clientWidth/2,e.offsetY-canvas.clientHeight/2)};
   canvas.onkeydown=e=>{
    const arrows={ArrowRight:[.13,0],ArrowLeft:[-.13,0],ArrowUp:[0,.13],ArrowDown:[0,-.13]};
    if(arrows[e.key])rotate(...arrows[e.key]);else if(['+','=','-'].includes(e.key))zoomBy(e.key==='-'?.85:1.18);else if(e.key==='Home')home();else return;
@@ -167,7 +149,7 @@ const FBStructure=(()=>{
   function defaultZ(saved=defaults){z=Object.fromEntries(Object.keys(defaults).map(k=>[k,saved[k]]));for(const k in z)el('z-'+k).value=z[k];rebuild()}
   el('defaultZ').onclick=()=>defaultZ();
   new ResizeObserver(request).observe(canvas);home();
-  return {show(s,q){state=s;p=q;rebuild()},clear(){state=p=null;triangles=[];ctx.clearRect(0,0,canvas.width,canvas.height)},reset(saved){pose='split';walls=true;el('heights').open=false;defaultZ(saved);home()},pose:setPose,assumptions:()=>({...z,unit:'mm',source:'仅供演示，未写入 DXF 或作为检查条件'})};
+  return {show(s,q){state=s;p=q;rebuild()},clear(){state=p=null;clearScene()},reset(saved){pose='split';walls=true;el('heights').open=false;defaultZ(saved);home()},pose:setPose,assumptions:()=>({...z,unit:'mm',source:'仅供演示，未写入 DXF 或作为检查条件'})};
  }
  return {mount,surface,mesh};
 })();

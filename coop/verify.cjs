@@ -58,3 +58,63 @@ for(const e of examples){
  assert.equal(saved,JSON.stringify(x.candidates[0].r));
 }
 console.log('OK: slot, reversed diamond, notch, shell opening and 12 preview variants');
+// Check the actual image buffer, including a hole through the front face and
+// a rear object visible through that hole. Repeat from the opposite direction.
+const raster=require('./raster'),section=require('./section');
+function frameAt(scene,x=[1,0,0],y=[0,1,0],eye=[0,0,1],zoom=1){
+ const w=220,h=220,pixels=new Uint32Array(w*h),depth=new Float32Array(w*h);
+ raster.paint(scene,{w,h,pixels,depth},x,y,eye,zoom,0,0);
+ return {pixels,depth,at:(a,b)=>depth[b*w+a],count:pixels.reduce((n,c)=>n+!!c,0)};
+}
+const solids=[];
+for(const side of [1,-1]){
+ surface([notched,diamond,slot],(a,b,c)=>solids.push([[...a,side],[...b,side],[...c,side],[0,0,side],[38,50,80]]));
+}
+const cut=raster.prepare(solids);
+for(const sign of [1,-1]){
+ const mask=frameAt(cut,[sign,0,0],[0,1,0],[0,0,sign]);
+ assert.equal(mask.at(110,110),-Infinity);assert.equal(mask.at(110,25),-Infinity);
+ assert.equal(mask.at(110-70*sign,110),-Infinity);assert.equal(mask.at(110+70*sign,110),1);
+ assert(Math.abs(mask.count/200.2**2-.85)<.012);
+}
+const back=[];
+surface([square(5,5,5)],(a,b,c)=>back.push([[...a,-3],[...b,-3],[...c,-3],[0,0,1],[100,150,180]]));
+for(const tris of [[...solids,...back],[...back,...solids]]){
+ const mask=frameAt(raster.prepare(tris));assert.equal(mask.at(110,110),-3);assert.equal(mask.at(180,110),1);
+}
+for(const e of examples){
+ const x=run(e),scene=raster.prepare(mesh(x,x.candidates[0],{floor:1.6,seatHeight:3,wallHeight:8,pinHeight:2.6},'split',true));
+ for(let i=0;i<24;i++){
+  const a=i*Math.PI/12,cs=Math.cos(a),sn=Math.sin(a);
+  const v=frameAt(scene,[1,0,0],[0,cs,sn],[0,-sn,cs]);assert(v.count>1000);
+  assert(!v.depth.some(Number.isNaN));
+ }
+ const tol=x.s.rules.STOP_TOL;
+ for(const plan of [x.baseline,...x.candidates]){
+  const l=plan.r.limit;
+  for(const g of l.groups){
+   const hi=section.ranges(l,g.from,tol).find(q=>q.stop===g.stop);
+   const lo=section.ranges(l,g.to,tol).find(q=>q.stop===g.stop);
+   assert.equal(hi.high,g.high);assert.equal(lo.low,g.low);assert.equal(hi.ok&&lo.ok,g.ok);
+  }
+  assert.equal(section.ranges(l,1.6,tol).length,l.groups.length);
+  assert.deepEqual(section.ranges(l,999,tol),[]);
+ }
+}
+assert.deepEqual(section.ranges({ok:null,groups:[]},1.6,.05),[]);
+console.log('OK: flipped notch and holes, occlusion, 48 rotation frames, thickness limits and both sides of split');
+
+// Slow-device fallback is deterministic with a synthetic clock. A single slow
+// frame is ignored, and the idle frame always restores full sampling density.
+const vm=require('node:vm');
+let now=0;
+const sim={module:{exports:{}},window:{devicePixelRatio:1},performance:{now:()=>now}};
+vm.runInNewContext(require('node:fs').readFileSync(require('node:path').join(__dirname,'raster.js'),'utf8'),sim);
+const tiny={clientWidth:110,clientHeight:110},widths=[];
+const runFrame=sim.module.exports.renderer(tiny,{
+ createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
+ putImageData:()=>{widths.push(tiny.width);now+=13}
+});
+for(const moving of [true,true,true,true,false])runFrame(cut,moving,[1,0,0],[0,1,0],[0,0,1],1,0,0);
+assert.deepEqual(widths,[220,220,110,110,220]);
+console.log('OK: slow-device adaptation and final full-resolution frame');

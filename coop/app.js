@@ -5,20 +5,28 @@ const hash=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA
 const text=(id,v)=>{$(id).textContent=v},buttons=(key,fn)=>document.querySelectorAll(`[data-${key}]`).forEach(b=>fn(b,b.dataset[key]));
 let example,state,selected,extra=[],view='plan',seq=0,timer,revision=0;
 const planColor='#246da2',ribColor='#087b69',trace='#bf5122';
-function plot(){
+let sectionTab='seat';
+const profile=FBSection.mount(tab=>{sectionTab=tab;showChoices()});
+function plot(sectionMode){
  if(!state||!selected)return;
- const solid=view==='solid';
- $('diagram').hidden=solid;$('solid').hidden=!solid;
- text('drawingTitle',solid?'装配示意':view==='corner'?'板边放大':view==='rib'?'支撑面放大':'装配平面');
+ const solid=view==='solid',section=view==='section';
+ $('profile').hidden=!section;$('legend').hidden=section;
+ $('diagram').hidden=solid||section;$('solid').hidden=!solid;
+ text('drawingTitle',section?'装配剖面':solid?'装配示意':view==='corner'?'板边放大':view==='rib'?'支撑面放大':'装配平面');
  const corner=view==='corner';
  $('ribLegend').hidden=corner;
  $('copperLegend').hidden=corner&&selected.r.xy.value>=0;
  text('copperLegend',solid?'定位柱':corner?'重叠区':'底层走线与过孔');
  $('copperLegend').classList.toggle('clash',corner);
  if(step===0)text('tip',corner?'橙色是挤在一起的部分。保持 PCB 和外壳外形不动，看看改内圆角能否让开。':'点「板角」查看橙色重叠区。保持 PCB 和外壳外形不动，看看改内圆角能否让开。');
- if(step===2)text('tip',solid?`切到「只看底壳」，比较修改前后。绿色支撑筋从 ${state.baseline.proposal.ribs.length} 段变成 ${state.candidates[0].proposal.ribs.length} 段，给走线和过孔让位。`:'选「3D 结构」再点「只看底壳」，比较修改前后绿色支撑筋的变化。');
+ if(step===2)text('tip',solid?`切到「只看底壳」，比较修改前后。绿色支撑筋从 ${state.baseline.proposal.ribs.length} 段变成 ${state.candidates[0].proposal.ribs.length} 段，给走线和过孔让位。点「Z 向剖面」看柱根。`:'选「3D 结构」再点「只看底壳」，比较修改前后绿色支撑筋的变化。');
  $('copperLegend').classList.toggle('pin',solid);
  buttons('view',(b,k)=>b.setAttribute('aria-pressed',view===k));
+ if(section){
+  if(step===2)text('tip','对照修改前后，检查安装孔能否落到底。再切到「板厚与限位」，试试最薄或最厚的 PCB。');
+  profile.show(state,selected,sectionMode);return;
+ }
+ showChoices();
  if(solid){model.show(state,selected);return}
  const {s,g}=state,p=selected,r=p.r, xy=r.xy,mid=xy.at.map((x,i)=>(x+xy.wall[i])/2);
  const near=(o,a)=>o&&a&&o.net===a.net&&o.x===a.x&&o.y===a.y;
@@ -81,13 +89,22 @@ function select(p){
  text('selection',p.label+' · '+p.kind);text('selectionStatus',p.pass?'五项通过':'暂停候选图导出');$('selectionStatus').className=p.pass?'pass':'fail';
  const span=groups.length?`${fmt(Math.min(...groups.map(x=>x.low)))} – ${fmt(Math.max(...groups.map(x=>x.high)))}`:'待核';
  const facts=[['板边净距',fmt(xy.value,4),`至少 ${xy.goal} mm`,xy],['最薄壁厚',fmt(wall.value,4),`至少 ${wall.goal} mm`,wall],['柱根下沉',fmt(p.proposal.relief),`至少 ${fmt(Math.max(...seat.items.map(x=>x.required??NaN)),5)} mm`,seat],['支撑点覆盖',`${rib.keys.filter(k=>k.in).length} / ${rib.keys.length}`,`净距至少 ${rib.goal} mm`,rib],['限位间隙',span,`允许 ${limit.goal?.join(' – ')||'待核'} mm`,limit]];
- $('facts').innerHTML=facts.map(([name,value,note,r])=>`<div><small>${name}</small><b class="${r.ok?'pass':'fail'}">${value}</b><small>${note}</small></div>`).join('');
+ const jump=['corner',null,'seat','rib','limit'];
+ $('facts').innerHTML=facts.map(([name,value,note,r],i)=>{
+  const block=`<small>${name}${jump[i]?' ↗':''}</small><b class="${r.ok?'pass':'fail'}">${value}</b><small>${note}</small>`;
+  return jump[i]?`<button data-jump="${jump[i]}">${block}</button>`:`<div>${block}</div>`;
+ }).join('');
+ buttons('jump',(b,v)=>b.onclick=()=>{
+  view=v==='seat'||v==='limit'?'section':v;plot(view==='section'?v:undefined);
+  $('drawingTitle').scrollIntoView({block:'start'});
+ });
  text('why',p.reasons.length?p.reasons.join('。')+'。':groups.map(x=>`板厚 ${x.from}–${x.to} mm 配净高 ${x.stop} mm`).join('，')+'。仅供局部装配参考。');
  $('download').disabled=!p.pass||p.id==='base';text('message',p.id==='base'?'修改前的图纸已应用当前条件，可用「导出条件图」另存。':p.pass?'五项检查通过。另存对比报告以保留壁厚下限和额外支撑点。':'请查看上方未满足的条件。');
 }
 function reset(){
  clearTimeout(timer);seq++;revision++;state=null;selected=null;extra=[];
  $('results').hidden=true;$('download').disabled=true;$('alert').hidden=true;
+ $('profile').hidden=true;$('legend').hidden=false;profile.clear();
  $('guide').hidden=true;$('solid').hidden=true;$('diagram').hidden=false;text('quick','');text('advice','');$('suggest').hidden=true;model.clear();
  text('diagram','');text('caption','');text('sourceNote','');text('answer','');$('task').value='';$('raw').value='';
 }
