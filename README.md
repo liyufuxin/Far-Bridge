@@ -6,7 +6,7 @@
 
 **正式版 `2.0.0`**　[单文件工作台](Far-Bridge-2.0.0.html) · [评委包](releases/2.0.0/Far-Bridge-2.0.0-judge.zip) · [源码](releases/2.0.0/Far-Bridge-2.0.0-source.zip) · [模型补测包](releases/2.0.0/Far-Bridge-2.0.0-models.zip)
 
-**[下载宣传片 · 03:18 · 1080p60](https://github.com/liyufuxin/Far-Bridge/releases/download/v2.0.0/Far-Bridge-2.0.0.mp4)**　[七家实测与复算方法](docs/七家实测.md) · [GitHub Release](https://github.com/liyufuxin/Far-Bridge/releases/tag/v2.0.0)
+**[下载宣传片 · 03:18 · 1080p60](https://github.com/liyufuxin/Far-Bridge/releases/download/v2.0.0/Far-Bridge-2.0.0.mp4?cut=12)**　[七家实测与复算方法](docs/七家实测.md) · [GitHub Release](https://github.com/liyufuxin/Far-Bridge/releases/tag/v2.0.0)
 
 连接 PCB 设计与机械装配之间的那0.1mm
 
