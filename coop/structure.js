@@ -153,20 +153,24 @@ const FBStructure=(()=>{
    document.querySelectorAll('[data-pose]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pose===pose));
    el('wallToggle').textContent=walls?'隐藏侧壁':'显示侧壁';
    el('zLabel').textContent='调整示意高度';
-   const {board,s}=state;
+   const {board,s,pcb}=state;
    el('drawingNote').hidden=false;
    for(const k of ['seatHeight','wallHeight']){
     const field=el('z-'+k);field.disabled=!!s.port;field.value=s.port?(k==='seatHeight'?s.port.seat:s.port.wall):z[k];
    }
    if(s.port)el('zLabel').textContent='高度设置 · 支撑与侧壁随开孔';
    el('portFace').hidden=!s.port||!walls;
+   const knownComponents=Array.isArray(pcb?.componentModels)?pcb.componentModels.filter(m=>Number.isFinite(m.height)&&m.height>0).length:0;
+   const unknownComponents=Array.isArray(pcb?.componentModels)?pcb.componentModels.length-knownComponents:0;
+   const componentHint=knownComponents?`已绘制 ${knownComponents} 个有明确高度的元件 · `:'';
+   const unknownHint=unknownComponents?`${unknownComponents} 个元件高度待核 · `:'';
    try{
     if(!(board.thickness>0))throw Error('板图缺少厚度，请补齐后查看 3D');
     if((s.port?.seat??z.seatHeight)<p.proposal.relief||z.pinHeight<s.fillet-p.proposal.relief)throw Error('演示高度容不下柱根圆角，请调整支撑筋高或柱顶高度');
     if(!p.r.wall.ok&&p.r.wall.value<=.002)throw Error('内腔越过外壁，请先在平面图修正轮廓');
     scene=FBRaster.prepare(mesh(state,p,z,pose,walls));
     const fixedPads=(state.opts.pads||[]).filter(pad=>p.proposal.ribs.some(box=>box.every((v,i)=>v===pad[i]))).length;
-    el('caption').textContent=`${s.port?(!walls?'已隐藏开孔侧壁':p.r.port.items?`侧壁开孔 ${p.r.port.items.filter(a=>a.cut).length} / ${p.r.port.items.length} 处${p.r.port.items.some(a=>!a.cut)?'，超界或相接处保留实壁':''}`:p.r.port.cut?`${s.port.ref} 侧壁开孔`:'开孔超界，保留实壁')+' · ':''}${p.label} · 板厚 ${board.thickness} mm · ${s.pins.length} 根${s.fillet===0?'直定位柱':'带圆角台肩的定位柱'} · ${fixedPads?`${fixedPads} 处支撑台 · `:''}${p.proposal.ribs.length-fixedPads} 段支撑筋。仅示意，未校核受力与整机碰撞。`;
+    el('caption').textContent=`${componentHint}${unknownHint}${s.port?(!walls?'已隐藏开孔侧壁':p.r.port.items?`侧壁开孔 ${p.r.port.items.filter(a=>a.cut).length} / ${p.r.port.items.length} 处${p.r.port.items.some(a=>!a.cut)?'，超界或相接处保留实壁':''}`:p.r.port.cut?`${s.port.ref} 侧壁开孔`:'开孔超界，保留实壁')+' · ':''}${p.label} · 板厚 ${board.thickness} mm · ${s.pins.length} 根${s.fillet===0?'直定位柱':'带圆角台肩的定位柱'} · ${fixedPads?`${fixedPads} 处支撑台 · `:''}${p.proposal.ribs.length-fixedPads} 段支撑筋。仅示意，未校核受力与整机碰撞。`;
     el('caption').textContent=el('modelHint').textContent+'。'+el('caption').textContent;
     const missing=s.port&&walls&&(p.r.port.items||[p.r.port]).some(a=>!a.cut);
     el('drawingNote').textContent=missing?'开孔超界或相接，图中保留实壁。':!walls?'已隐藏侧壁':'仅作示意，未验证整机碰撞';
