@@ -108,6 +108,7 @@ const FBStructure=(()=>{
    }
    // Draw only components with a known, explicit height. The outline is a
    // simplified footprint envelope and is shown as a structural aid.
+   const pcbBounds=pcb?.outline?.length?C.bounds(pcb.outline):C.bounds(g.outline),shiftX=(s.datum?.[0]??0)-pcbBounds[0],shiftY=(s.datum?.[1]??0)-pcbBounds[2];
    const componentColors={IC:[176,119,205],C:[222,164,79],R:[208,127,73],J:[91,145,190],D:[211,91,102],SW:[93,167,125],PART:[126,142,159]};
    const components=Array.isArray(pcb?.componentModels)?pcb.componentModels.slice(0,120):[];
    for(const model of components){

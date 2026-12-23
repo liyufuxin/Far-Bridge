@@ -28,8 +28,12 @@ const FBThermal=(()=>{
   }
   return map;
  }
- function supportCandidate(model,boxes){
-  const box=model.box;return Array.isArray(boxes)&&boxes.some(b=>overlap(box,b));
+ function offsetBox(box,bounds){
+  if(!box||!Array.isArray(bounds)||bounds.length<4)return box;
+  return [box[0]-bounds[0],box[1]-bounds[0],box[2]-bounds[2],box[3]-bounds[2]];
+ }
+ function supportCandidate(model,boxes,bounds){
+  const box=offsetBox(model.box,bounds);return Array.isArray(boxes)&&boxes.some(b=>overlap(box,b));
  }
  function review(pcb,options={}){
   const refs=parseRefs(options.refs),models=index(pcb),all=[...models.values()];
@@ -37,6 +41,7 @@ const FBThermal=(()=>{
   const cavity=finite(options.cavityHeight)&&options.cavityHeight>0?options.cavityHeight:null;
   const thickness=finite(pcb?.thickness)&&pcb.thickness>0?pcb.thickness:null;
   const supportBoxes=Array.isArray(options.supportBoxes)?options.supportBoxes:[];
+  const boardBounds=Array.isArray(options.boardBounds)?options.boardBounds:null;
   const requireContact=options.requireContact===true;
   const rows=refs.map(ref=>{
    const model=models.get(ref)||models.get(ref.toUpperCase())||models.get(ref.toLowerCase());
@@ -44,7 +49,7 @@ const FBThermal=(()=>{
    const height=finite(model.height)&&model.height>0?model.height:null;
    const layer=model.layer===2?2:1;
    const clearance=height!=null&&layer===1&&cavity!=null&&thickness!=null?round(cavity-thickness-height):null;
-   const contact=requireContact?supportCandidate(model,supportBoxes):null;
+   const contact=requireContact?supportCandidate(model,supportBoxes,boardBounds):null;
    let status='ready',message='高度已知，未发现顶面超出所填内腔。';
    if(height==null){status='unknown-height';message='缺少可靠装后高度，请查封装手册或实测。';}
    else if(layer===2){status='needs-input';message='\u5e95\u9762\u5143\u4ef6\u9700\u8981\u5e95\u90e8\u95f4\u9699\u6570\u636e\u3002';}
@@ -65,6 +70,6 @@ const FBThermal=(()=>{
   notes.push('没有计算温度、热流、材料导热率、风道、热阻或散热效率，不能替代 Creo、CFD 或实物验证。');
   return {configured:true,available:all.length>0,status,refs,rows,notes,limits:{temperature:false,thermalSimulation:false},input:{refs:refs.join(','),cavityHeight:cavity,requireContact}};
  }
- return {parseRefs,index,review,boxOf,overlap};
+ return {parseRefs,index,review,boxOf,offsetBox,overlap};
 })();
 if(typeof module!=='undefined')module.exports=FBThermal;
