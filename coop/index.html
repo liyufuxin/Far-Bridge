@@ -15,6 +15,13 @@
   <div id="draftHoles"></div><small id="pinAdvice"></small><label id="feetLabel"><input type="checkbox" id="draftFeet"> 增设四角支撑台</label><span id="feetInfo" class="inlineHelp"><small id="feetNote">请确认板底可接触</small></span><div class="row"><label>额外支撑位号 <input type="text" id="draftRef" list="draftRefs" maxlength="36" placeholder="按板图选择"><datalist id="draftRefs"></datalist></label><small id="draftSupport"></small></div>
   <details id="moreDraft"><summary>支撑面、限位和公差 <small>预填值均为设计假设，请核对</small></summary><div class="draftGrid" id="draftMore"></div>
    <p>额外支撑位号按顶层焊盘中心外接框的中点定位。</p></details>
+  <details id="thermalReview"><summary>高度与散热前置检查 <small>只做结构风险提示，不计算温度</small></summary>
+   <p>输入疑似热源位号和上盖内腔高度。工具只核对封装高度、顶部余量和可疑底部接触区域，缺少高度时请查封装手册或实测。</p>
+   <div class="draftGrid thermalGrid"><label class="field">热源位号 <input id="thermalRefs" type="text" maxlength="240" placeholder="例如 U1,C3,Q1"></label><label class="field">上盖内腔高度 <input id="thermalCavity" type="number" min="0.001" max="100" step="any" placeholder="从 PCB 支撑面量"></label></div>
+   <label id="thermalContactLabel"><input type="checkbox" id="thermalContact"> 同时检查底部导热接触候选</label>
+   <div class="row"><button id="thermalRun">运行前置检查</button><small>不会改变底壳尺寸，也不会影响候选图通过判定。</small></div>
+   <div id="thermalResult" hidden aria-live="polite"></div>
+  </details>
   <div class="row"><button class="primary" id="makeDraft">生成初稿并检查</button><small>初稿仅含局部装配参考层，缺少依据时暂停通过判定。</small></div>
  </div><p id="draftError" class="fail" role="alert"></p>
 </section>

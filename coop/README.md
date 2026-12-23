@@ -1,12 +1,13 @@
-# Far Bridge 3.0.0-alpha.9 · 板壳协同试用版
+# Far Bridge 3.0.0-alpha.10 · 板壳协同试用版
 
 本地开发分支从正式版仓库的 2.0.0 基线建立。这个试用版把 PCB 几何检查、底壳初稿和装配查看放进同一个离线工作流。正式版 2.0.0 和七家厂商的历史记录没有被改写或重新计作实测。
 
 ## 新手先试
 
-解压后双击 `Far-Bridge-3.0.0-alpha.9.html`。首次打开会进入四步演示，蓝色按钮会依次带你看板角重叠、比较改图、提高壁厚要求和导出回读。无需联网、注册或安装。
+解压后双击 `Far-Bridge-3.0.0-alpha.10.html`。首次打开会进入四步演示，蓝色按钮会依次带你看板角重叠、比较改图、提高壁厚要求和导出回读。无需联网、注册或安装。
 
 选择「从 PCB 设计底壳」，点击「试用 ESP32-S3」，确认安装孔和支撑位置，展开支撑面、限位和公差核对默认值，再点「生成初稿并检查」。切到「只看底壳」观察直柱与支撑面，打开「装配剖面」试算孔柱偏移。所有默认尺寸都是演示假设。
+在底壳初稿面板可展开「高度与散热前置检查」。输入疑似热源位号和上盖内腔高度后，工具只提示高度余量、缺少高度数据和底部接触候选。它不计算温度、热流、热阻或散热效率，也不改变原有候选图通过判定。
 
 导入自己的工程时，可选 .epro2、.epru、.epcb2 或 .kicad_pcb，也可以选内置 ESP32-S3 或 FB-02C。多 PCB 文件会要求选择目标板。alpha.9 会保留刚刚选中的 PCB，直接切到「用这块板生成底壳」即可，不必重复选文件。选择 PCB 与 DXF 时可直接检查已选文件，增加任务 JSON 后可恢复改版任务。生成后可编辑初稿、另存 DXF 和报告。候选图须通过五项基础检查。启用接口开孔后，还要通过第六项检查。
 
@@ -158,8 +159,8 @@ node coop/verify.cjs
 node coop/build.cjs coop/dist
 python coop/package.py coop/dist coop/unpacked
 node coop/browser-test.cjs coop/unpacked/Far-Bridge-3.0.0-alpha.9
-node coop/drag-benchmark.cjs coop/dist/Far-Bridge-3.0.0-alpha.9.html chrome chrome.json
-node coop/drag-benchmark.cjs coop/dist/Far-Bridge-3.0.0-alpha.9.html msedge edge.json
+node coop/drag-benchmark.cjs coop/dist/Far-Bridge-3.0.0-alpha.10.html chrome chrome.json
+node coop/drag-benchmark.cjs coop/dist/Far-Bridge-3.0.0-alpha.10.html msedge edge.json
 ```
 
 拖动测试窗口为 1340 × 970，设备缩放为 1，每组拖动 64 步。共享顶点只投影一次，连续绘制过慢时临时降低采样密度，松手恢复清晰。测量不包含显示器刷新。不同机器、屏幕缩放和板图复杂度会影响结果。

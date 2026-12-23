@@ -5,6 +5,7 @@ const FBDraft=(()=>{
  const D=typeof module==='undefined'?fbCaseCAD:require('../case-dxf');
  const M=typeof module==='undefined'?fbMate:require('../case-mate');
  const P=typeof module==='undefined'?FBPlan:require('./engine');
+ const T=typeof module==='undefined'?FBThermal:require('../thermal');
  const {round,need}=D;
  const spec={clearance:['每侧预留',.5,.01],wall:['侧壁厚度',2,.01],radius:['内圆角 R',2,0],fit:['孔柱单边余量',.1,.001],
   width:['支撑面宽',2,.05],length:['支撑面长',4,.05],edge:['最小板边净距',.1,0],net:['支撑筋最小净距',.18,0],
@@ -35,7 +36,7 @@ const FBDraft=(()=>{
   need(boxes.every(box=>P.supported(box,g))&&P.disjoint(boxes),'四角支撑台触及板边、孔槽或相互重叠，请取消此项另行布置');
   return boxes;
  }
- function generate(pcb,o){
+ function generate(pcb,o,thermalOptions=null){
   const {width:w,height:h,holes,keys}=describe(pcb);
   for(const [key,[label,,min]] of Object.entries(spec))need(Number.isFinite(o[key])&&o[key]>=min&&o[key]<=100&&o[key]===round(o[key]),`${label}请填 ${min} 至 100 mm，最多八位小数`);
   need(o.low<=o.high,'间隙下限不能大于上限');
@@ -61,7 +62,9 @@ const FBDraft=(()=>{
   need(P.disjoint(ribs),'支撑面相互重叠，请缩小支撑面宽度或长度');
   const src=D.write({...tray,ribs}),shell=D.read(src);
   need(shell.pins.length===pins.length&&shell.ribs.length===ribs.length&&shell.fillet===0,'底壳回读失败，请核对设计尺寸');
-  const draft={parameters:structuredClone(o),assumptions:'外壁与内腔按板框外接矩形生成。按所选孔放直柱，支撑面单独设置。须另行确认防转、紧固和实际加工公差',
+  const thermalConfigured=thermalOptions&&((thermalOptions.refs||'').trim()||Number.isFinite(thermalOptions.cavityHeight)||thermalOptions.requireContact);
+  const thermalReview=thermalConfigured?T.review(pcb,{...thermalOptions,supportBoxes:ribs}):null;
+  const draft={parameters:structuredClone(o),thermalReview:thermalReview?{options:structuredClone(thermalOptions),review:thermalReview}:null,assumptions:'外壁与内腔按板框外接矩形生成。按所选孔放直柱，支撑面单独设置。须另行确认防转、紧固和实际加工公差',
    profile:'straight',boardSize:[w,h],cavity:[bounds[1],bounds[3]],outerSize:[round(bounds[1]+2*wall),round(bounds[3]+2*wall)],
    selectedHoles:pinIndices.map(i=>holes[i]),pins,ribs,pads,points,rules,sourceThickness:pcb.thickness??null};
   return {src,draft};

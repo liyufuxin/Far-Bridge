@@ -11,6 +11,26 @@ function draftOptions(){
  const params=Object.fromEntries(Object.keys(spec).map(k=>[k,$('draft-'+k).valueAsNumber]));
  return {...params,bearings:$('draftFeet').checked,ref:$('draftRef').value.trim(),pinIndices:[...$('draftHoles').querySelectorAll(':checked')].map(el=>+el.value)};
 }
+function thermalOptions(){
+ return {refs:$('thermalRefs').value.trim(),cavityHeight:$('thermalCavity').valueAsNumber,requireContact:$('thermalContact').checked};
+}
+function thermalText(status){return ({ready:'前置筛查完成',pending:'有项目待核','needs-review':'发现结构风险',idle:'请输入热源位号',unavailable:'当前板图缺少可用元件信息'}[status]||'前置筛查');}
+function renderThermalReview(review,target='thermalResult'){
+ const node=$(target);if(!node)return;
+ if(!review){node.hidden=true;node.replaceChildren();return}
+ node.hidden=false;
+ const rows=review.rows||[];
+ node.innerHTML=`<div class="thermalSummary ${esc(review.status)}"><b>${esc(thermalText(review.status))}</b><span>${review.configured?`已检查 ${rows.length} 个位号`:'尚未配置'}</span></div>`+
+  (rows.length?`<div class="thermalRows">${rows.map(row=>`<div class="thermalRow"><b>${esc(row.ref)}</b><span>${esc(row.title||row.kind||'元件')}</span><span>高度 ${row.height==null?'待核':fmt(row.height,3)+' mm'}</span><span>顶部余量 ${row.clearance==null?'待核':fmt(row.clearance,3)+' mm'}</span><span>${row.contact===true?'有接触候选':row.contact===false?'未发现接触候选':row.contact===null?'未检查':'—'}</span><small>${esc(row.message||'')}</small></div>`).join('')}</div>`:'')+
+  `<ul class="thermalNotes">${(review.notes||[]).map(note=>`<li>${esc(note)}</li>`).join('')}</ul>`;
+}
+function runThermalReview(){
+ if(!draftBoard){renderThermalReview(null);return null}
+ let supportBoxes=[];
+ try{supportBoxes=FBDraft.generate(draftBoard.pcb,draftOptions()).draft.ribs}catch{}
+ const review=FBThermal.review(draftBoard.pcb,{...thermalOptions(),supportBoxes});
+ draftBoard.thermalReview={options:thermalOptions(),review};renderThermalReview(review);return review;
+}
 function previewDraft(){
  if(!draftBoard)return;
  const {width,height,keys}=draftBoard.desc,{clearance:c,wall,fit,pinIndices,ref}=draftOptions();
@@ -21,7 +41,7 @@ function previewDraft(){
  text('draftSupport',keys.length?`自动支撑 ${keys.join('、')}。请确认受力位置。`:ref?'请确认该元件确实需要底部支撑。':'未找到顶面 SW 按键。请指定位号，否则只能预览初稿。');
 }
 function hideDraft(){draftTicket++;$('draftPane').hidden=true;$('draftFile').value='';draftBoard=null}
-function populateDraft(e,saved){
+function populateDraft(e,saved,thermalSaved){
  const desc=FBDraft.describe(e.pcb),o=saved||{...FBDraft.defaults(e.pcb),ref:e.ref||''};
  draftBoard={...e,desc};
  $('feetLabel').hidden=desc.holes.length!==4;
@@ -31,6 +51,9 @@ function populateDraft(e,saved){
  text('draftStatus',`${e.boardFile}${member&&member!==e.boardFile?' · '+member:''}　·　板框 ${width} × ${height} mm　·　${e.pcb.thickness?'板厚 '+e.pcb.thickness+' mm':'板厚未知，限位待核'}　·　${holes.length} 个安装孔${e.portOverride?' · 保留现有开孔坐标并重新检查':''}`);
  for(const k of Object.keys(spec))$('draft-'+k).value=o[k];
  $('draftRef').value=o.ref;$('draftRefs').replaceChildren(...refs.map(ref=>new Option(ref,ref)));
+ const thermal=thermalSaved||e.draft?.thermalReview?.options||{};
+ $('thermalRefs').value=thermal.refs||'';$('thermalCavity').value=Number.isFinite(thermal.cavityHeight)?thermal.cavityHeight:'';$('thermalContact').checked=thermal.requireContact===true;
+ renderThermalReview(e.draft?.thermalReview?.review||null);
  $('draftHoles').replaceChildren();
  for(const {id,index,x,y,r} of holes){
   const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.value=index;input.checked=o.pinIndices.includes(index);
@@ -41,7 +64,7 @@ function populateDraft(e,saved){
 }
 function startDraft(e){
  setImport(false);hideDraft();$('draftPane').hidden=false;$('draftParams').hidden=true;text('draftError','');text('draftStatus','支持 .epro2、.epru、.epcb2 和 .kicad_pcb。使用 .eprj3 时请选择整个工程文件夹。仅在本机读取。');
- if(e)populateDraft(e,e.draft?.parameters);
+ if(e)populateDraft(e,e.draft?.parameters,e.draft?.thermalReview?.options);
  $('draftPane').scrollIntoView({block:'start'});
 }
 // Capture the File or folder before startDraft clears the import controls.
@@ -51,6 +74,8 @@ function draftFromSelection(board){
 }
 $('editDraft').onclick=()=>{if(example?.draft)startDraft(example)};$('closeDraft').onclick=hideDraft;
 $('draftParams').oninput=()=>{text('draftError','');previewDraft()};
+$('thermalRun').onclick=runThermalReview;
+for(const id of ['thermalRefs','thermalCavity','thermalContact'])$(id).onchange=()=>{if(draftBoard)runThermalReview()};
 buttons('seed',(b,i)=>b.onclick=()=>{draftTicket++;$('draftFile').value='';populateDraft(DATA.examples[i])});
 $('pickDraftDir').onclick=()=>$('draftDir').click();
 $('draftFile').onchange=() => loadDraftFile($('draftFile').files[0]);
@@ -70,7 +95,7 @@ async function loadDraftFile(f){
 $('makeDraft').onclick=()=>{
  if(!draftBoard)return;
  try{
-  const o=draftOptions(),{pcb,hash,boardFile,document:doc}=draftBoard,{src,draft}=FBDraft.generate(pcb,o);
+  const o=draftOptions(),thermal=thermalOptions(),{pcb,hash,boardFile,document:doc}=draftBoard,{src,draft}=FBDraft.generate(pcb,o,thermal);
   openBoard({id:'import',label:'本机生成初稿',...(draftBoard.portOverride?{portOverride:draftBoard.portOverride,activeRef:draftBoard.activeRef,reviewWindow:draftBoard.reviewWindow}:{}),shellFile:'底壳初稿.dxf',boardFile,document:doc,hash,pcb,src,draft,pads:draft.pads,ref:o.ref,history:[]});
   $('toolbar').scrollIntoView({block:'start'});
  }catch(err){$('moreDraft').open=true;text('draftError',err.message)}

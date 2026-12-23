@@ -110,7 +110,7 @@ const FBSolve=(()=>{
    if(opts.draft&&candidates.some(x=>eq(x.proposal,option.proposal))){candidates[0].label='共同方案';continue}
    candidates.push(option);
   }catch(e){issues.push(item.label+' · '+e.message)}
-  return {baseline,candidates,previous,issues,points,reference,s,g,board:base.board,base,input,opts,edge,proposal,reread};
+  return {baseline,candidates,previous,issues,points,reference,s,g,board:base.board,pcb,base,input,opts,edge,proposal,reread};
  }
  return {run,notes,size,topOnly};
 })();

@@ -30,7 +30,7 @@ const FBStructure=(()=>{
  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
  const unit=v=>{const d=Math.hypot(...v);return v.map(x=>x/d)};
  function mesh(state,p,z,pose,walls){
-  const {s,g,board}=state,{floor,pinHeight:pin}=z;let {seatHeight:seat,wallHeight:wall}=z;
+  const {s,g,board,pcb}=state,{floor,pinHeight:pin}=z;let {seatHeight:seat,wallHeight:wall}=z;
   const summary=p.r?.port,openings=walls?(summary?.items||(summary?[summary]:[])).filter(a=>a.cut):[];
   if(s.port){seat=s.port.seat;wall=s.port.wall}
   const tris=[],up=[0,0,1],down=[0,0,-1];
@@ -105,6 +105,18 @@ const FBStructure=(()=>{
    for(const via of g.vias)for(const [h,n] of [[top+.004,up],[bottom-.004,down]]){
     const ring=circle(via.x,via.y,via.w/2,10);
     for(let j=0;j<10;j++)add([via.x,via.y,h],[...ring[j],h],[...ring[(j+1)%10],h],n,[235,189,101]);
+   }
+   // Draw only components with a known, explicit height. The outline is a
+   // simplified footprint envelope and is shown as a structural aid.
+   const componentColors={IC:[176,119,205],C:[222,164,79],R:[208,127,73],J:[91,145,190],D:[211,91,102],SW:[93,167,125],PART:[126,142,159]};
+   const components=Array.isArray(pcb?.componentModels)?pcb.componentModels.slice(0,120):[];
+   for(const model of components){
+    const h=Number(model.height);if(!Number.isFinite(h)||h<=0||h>100)continue;
+    const rings=Array.isArray(model.outline)&&model.outline.length?model.outline:[[[model.x-model.w/2,model.y-model.h/2],[model.x+model.w/2,model.y-model.h/2],[model.x+model.w/2,model.y+model.h/2],[model.x-model.w/2,model.y+model.h/2]]];
+    const col=componentColors[model.kind]||componentColors.PART, bottomLayer=model.layer===2, baseZ=bottomLayer?bottom:top, topZ=bottomLayer?bottom-h:top+h;
+    for(const ring of rings){if(!Array.isArray(ring)||ring.length<3)continue;const clean=ring.filter(q=>Array.isArray(q)&&q.length>=2&&q.every(Number.isFinite));if(clean.length<3)continue;
+     face([clean],topZ,col.map(v=>Math.min(255,v+20)));sides(clean,baseZ,topZ,col.map(v=>Math.max(0,v-28)),false,clean);
+    }
    }
   }
   return tris;
