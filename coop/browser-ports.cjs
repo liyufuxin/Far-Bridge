@@ -52,6 +52,18 @@ module.exports=async function testPorts({p,click,wait,dl,upload,noOverflow,scree
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'fb-project-')),dir=path.join(temp,'pcb');fs.mkdirSync(dir);
  fs.writeFileSync(path.join(temp,'Index.eprj3'),'{}');fs.writeFileSync(path.join(dir,'Top.epcb2'),read('../samples/SMD.epcb2'));fs.copyFileSync(file('Fan.epcb2'),path.join(dir,'Fan.epcb2'));
  const pick=async name=>{await p.waitForSelector('#fbChoose:visible');const names=await p.locator('#fbPickBoard option').allTextContents();assert.equal(names.length,2);const i=names.findIndex(a=>a.endsWith(name));assert(i>=0);await p.selectOption('#fbPickBoard',{index:i});await p.click('#fbChoose button[value=ok]')};
+ // Cancelling a board choice keeps the checked project and offers no stale draft.
+ const priorHash=await p.evaluate(()=>example.hash);
+ await p.click('#load');await choose('#pickPairDir',temp);await p.click('#switchDraft');
+ await p.click('#fbChoose button[value=cancel]');await p.waitForSelector('#draftError:not(:empty)');
+ assert.match(await p.innerText('#draftError'),/取消/);assert(await p.isHidden('#makeDraft'));
+ await p.click('#closeDraft');assert.equal(await p.evaluate(()=>example.hash),priorHash);
+ await p.click('#load');await choose('#pickPairDir',temp);await p.click('#switchDraft');await pick('Fan.epcb2');
+ await p.waitForSelector('#draftParams:visible');assert.match(await p.innerText('#draftStatus'),/Fan.epcb2/);
+ await click('#makeDraft');const restored=JSON.parse(await dl('report'));
+ assert.match(restored.source.document.entry,/Fan.epcb2$/);
+ assert.equal(restored.source.boardSHA256,sha(fs.readFileSync(file('Fan.epcb2'))));
+ console.log(channel,'multi-board cancellation, reselection and report identity OK');
  await p.click('#newDraft');await choose('#pickDraftDir',temp);await pick('Top.epcb2');await p.waitForSelector('#draftParams:visible');await p.fill('#draftRef','D1');await click('#makeDraft');
  assert(await p.isVisible('#emptyRow'));assert(!await p.isChecked('#emptyOK'));assert(!await p.evaluate(()=>state.candidates.some(c=>c.pass)));
  await p.check('#emptyOK');await wait();await p.click('#compareDetail summary');assert.match(await p.innerText('#compare'),/不适用/);await p.click('[data-choice=area]');assert(!await p.isDisabled('#download'));

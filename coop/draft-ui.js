@@ -27,7 +27,8 @@ function populateDraft(e,saved){
  $('feetLabel').hidden=desc.holes.length!==4;
  $('draftFeet').checked=saved?o.bearings:!!e.pads;$('moreDraft').open=false;$('draftParams').hidden=false;text('draftError','');
  const {width,height,holes,refs}=desc;
- text('draftStatus',`${e.boardFile}${e.document?.title?' · '+e.document.title:''}　·　板框 ${width} × ${height} mm　·　${e.pcb.thickness?'板厚 '+e.pcb.thickness+' mm':'板厚未知，限位待核'}　·　${holes.length} 个安装孔${e.portOverride?' · 保留现有开孔坐标并重新检查':''}`);
+ const member=e.document?.title||e.document?.entry;
+ text('draftStatus',`${e.boardFile}${member&&member!==e.boardFile?' · '+member:''}　·　板框 ${width} × ${height} mm　·　${e.pcb.thickness?'板厚 '+e.pcb.thickness+' mm':'板厚未知，限位待核'}　·　${holes.length} 个安装孔${e.portOverride?' · 保留现有开孔坐标并重新检查':''}`);
  for(const k of Object.keys(spec))$('draft-'+k).value=o[k];
  $('draftRef').value=o.ref;$('draftRefs').replaceChildren(...refs.map(ref=>new Option(ref,ref)));
  $('draftHoles').replaceChildren();
@@ -43,7 +44,11 @@ function startDraft(e){
  if(e)populateDraft(e,e.draft?.parameters);
  $('draftPane').scrollIntoView({block:'start'});
 }
-$('newDraft').onclick=$('switchDraft').onclick=()=>startDraft();
+// Capture the File or folder before startDraft clears the import controls.
+function draftFromSelection(board){
+ startDraft();
+ if(board)return loadDraftFile(board);
+}
 $('editDraft').onclick=()=>{if(example?.draft)startDraft(example)};$('closeDraft').onclick=hideDraft;
 $('draftParams').oninput=()=>{text('draftError','');previewDraft()};
 buttons('seed',(b,i)=>b.onclick=()=>{draftTicket++;$('draftFile').value='';populateDraft(DATA.examples[i])});

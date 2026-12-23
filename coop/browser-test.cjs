@@ -70,7 +70,26 @@ async function test(channel){
   await p.click('#next');await tourReady(4);await readTour(await dl('next'),'复核完成');
   await p.click('#skip');await wait();await p.click('#tour');await tourReady(1);await p.click('#edit');await wait();
   await p.click('#load');assert.equal((await dl('template')).toString(),examples[0].src);
-  await p.setInputFiles('#pcbPick',file('Fan.epcb2'));assert(await p.isDisabled('#startImport'));await p.setInputFiles('#casePick',file('Fan-straight.dxf'));
+  // One PCB must keep its identity when switching from review to a draft.
+  const fanReady=async()=>{
+   await p.waitForSelector('#draftParams:visible');
+   assert.match(await p.innerText('#draftStatus'),/Fan.epcb2.*60 × 40 mm/);
+   assert.equal(await p.locator('#draftHoles input').count(),4);
+   assert.equal(await p.inputValue('#draftRef'),'RV1');
+   await p.click('#closeDraft');await p.click('#load');
+   assert.equal(await p.inputValue('#pcbPick'),'');assert(await p.isHidden('#switchDraft'));
+  };
+  for(const entry of ['#switchDraft','#newDraft']){
+   await p.setInputFiles('#pcbPick',file('Fan.epcb2'));assert(await p.isVisible('#switchDraft'));
+   assert(await p.isHidden('#startImport'));await p.click(entry);await fanReady();
+  }
+  await p.setInputFiles('#pair',[file('Fan.epcb2')]);await fanReady();
+  await p.setInputFiles('#pcbPick',file('Fan.epcb2'));await p.setInputFiles('#casePick',file('双接口改版/改版任务-J1.json'));
+  assert.equal(await p.innerText('#startImport'),'恢复改版任务');assert(await p.isHidden('#switchDraft'));
+  await p.setInputFiles('#casePick',[]);assert(await p.isVisible('#switchDraft'));
+  await p.setInputFiles('#casePick',file('Fan-straight.dxf'));assert(await p.isHidden('#switchDraft'));
+  assert.equal(await p.innerText('#startImport'),'检查已选文件');
+  console.log(channel,'one PCB from all three entry points and paired action selection OK');
   await click('#startImport');assert.equal(await p.inputValue('#ref'),'RV1');await p.fill('#ref','');await wait();assert.match(await p.innerText('#advice'),/位号/);assert(await p.isDisabled('#download'));
   await p.fill('#ref','RV1');await wait();await p.fill('#minWall','1.22');await wait();await p.click('#tour');await tourReady(1);await click('#skip');
   assert.equal(await p.inputValue('#minWall'),'1.22');assert.equal(await p.inputValue('#ref'),'RV1');assert.match(await p.innerText('#meta'),/Fan.epcb2/);
@@ -130,7 +149,7 @@ async function test(channel){
    await p.click('#tour');await tourReady(1);await click('#skip');assert(await p.isVisible('#editDraft'));
    await p.click('#editDraft');assert.equal(await p.locator('#draftHoles input:checked').count(),2);
    await p.fill('#draft-clearance','0.8');await click('#makeDraft');assert.equal(D.read((await dl('orig')).toString()).bounds[1],i?61.6:81.61);
-   await p.click('#load');await p.click('#switchDraft');await p.setInputFiles('#draftFile',file(e.boardFile));await p.waitForSelector('#draftParams:visible');await click('#makeDraft');
+   await p.click('#newDraft');await p.setInputFiles('#draftFile',file(e.boardFile));await p.waitForSelector('#draftParams:visible');await click('#makeDraft');
    assert.match(await p.innerText('#coverage'),/不能单独防转/);assert.equal((await dl('report')).length>1000,true);await p.click('#editDraft');await p.uncheck('#draftHoles input:checked');
    if(i)await p.fill('#draftRef','');await click('#makeDraft');assert(await p.isDisabled('#download'));assert.match(await p.innerText('#why'),/未指定定位孔/);
    await p.click('[data-view=section]');assert(!await p.isVisible('#fitTrial'));await p.click('[data-view=rib]');assert(!/NaN|Infinity/.test(await p.locator('#diagram').innerHTML()));

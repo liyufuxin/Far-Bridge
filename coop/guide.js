@@ -7,22 +7,36 @@ const setImport=open=>{
  if(open)hideDraft();
  $('importer').hidden=!open;$('load').setAttribute('aria-expanded',open);
  if(!open)for(const id of ['pcbPick','casePick','pair'])$(id).value='';
- if(!open){$('startImport').disabled=true;pairProject=null;text('dirNote','')}
+ if(!open){pairProject=null;text('dirNote','');refreshPair()}
 };
 $('load').onclick=()=>{setImport($('importer').hidden);if(!$('importer').hidden)$('importer').scrollIntoView({block:'nearest'})};
 $('closeImport').onclick=()=>setImport(false);
 $('template').onclick=()=>save('ESP-straight.dxf',DATA.examples[0].src);
 $('both').onclick=()=>$('pair').click();
-$('pair').onchange=e=>{const files=[...e.target.files];e.target.value='';importFiles(files)};
-const pairFiles=()=>[...(pairProject?[pairProject]:$('pcbPick').files),...$('casePick').files];
-const refreshPair=()=>{$('startImport').disabled=pairFiles().length!==2};
+$('pair').onchange=e=>{
+ const files=[...e.target.files];e.target.value='';
+ if(files.length===1&&/\.(epro2|epru|epcb2|kicad_pcb|eprj3)$/i.test(files[0].name))return draftFromSelection(files[0]);
+ return importFiles(files);
+};
+const pickedBoard=()=>pairProject||$('pcbPick').files[0];
+const pairFiles=()=>[pickedBoard(),$('casePick').files[0]].filter(Boolean);
+const refreshPair=()=>{
+ const board=pickedBoard(),other=$('casePick').files[0];
+ $('switchDraft').hidden=!board||!!other;
+ const complete=!!board&&!!other;
+ $('startImport').hidden=!complete;
+ $('startImport').disabled=!complete;
+ text('startImport',/\.json$/i.test(other?.name||'')?'恢复改版任务':'检查已选文件');
+ $('both').hidden=!!board||!!other;
+};
+$('switchDraft').onclick=$('newDraft').onclick=()=>draftFromSelection(pickedBoard());
 $('casePick').onchange=refreshPair;
 $('pcbPick').onchange=()=>{pairProject=null;text('dirNote','');refreshPair()};
 $('pickPairDir').onclick=()=>$('pairDir').click();
 $('pairDir').onchange=()=>{
  if(!$('pairDir').files.length)return;
  $('pcbPick').value='';pairProject=null;
- try{pairProject=projectFolder($('pairDir'));text('dirNote',`已选 ${pairProject.name} · ${pairProject.folder.length} 份板图，请再选择底壳 DXF 或改版任务 JSON。`)}catch(e){text('dirNote',e.message)}
+ try{pairProject=projectFolder($('pairDir'));text('dirNote',`已选 ${pairProject.name} · ${pairProject.folder.length} 份板图。`)}catch(e){text('dirNote',e.message)}
  refreshPair();
 };
 $('startImport').onclick=()=>importFiles(pairFiles());

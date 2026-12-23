@@ -20,12 +20,11 @@
 </section>
 <section class="card" id="importer" hidden>
  <div class="row"><h2>选择板图和复核依据</h2><button class="quiet" id="closeImport">收起</button></div>
- <p>选择 PCB 和底壳 DXF。恢复任务时，选改版前的 PCB 和任务 JSON。</p>
+ <p>先选 PCB。没有底壳图纸也能生成初稿。恢复任务时，请选改版前的 PCB。</p>
  <p id="dirNote" role="status"></p><div class="pickers"><label>① PCB 工程<small>.epro2 / .epru / .epcb2 / .kicad_pcb</small><input type="file" id="pcbPick" accept=".epcb2,.epru,.epro2,.kicad_pcb"></label>
- <label>② 底壳图纸或改版任务<small>约定图层的毫米制 DXF，或本版保存的任务 JSON</small><input type="file" id="casePick" accept=".dxf,.json"></label></div>
- <div class="row"><div class="row"><button id="both" class="primary">同时选择两份文件</button><button id="startImport" disabled>检查已选文件</button></div><span class="inlineHelp"><button id="pickPairDir">打开工程文件夹</button></span><input hidden type="file" id="pairDir" webkitdirectory multiple><button id="template">下载底壳示例 DXF</button></div>
+ <label>② 底壳图纸或改版任务（可选）<small>约定图层的毫米制 DXF，或本版保存的任务 JSON</small><input type="file" id="casePick" accept=".dxf,.json"></label></div>
+ <div class="row"><div class="row"><button id="switchDraft" class="primary" hidden>用这块板生成底壳</button><button id="startImport" class="primary" disabled hidden>检查已选文件</button><button id="both" class="primary">选择一个或多个文件</button></div><span class="inlineHelp"><button id="pickPairDir">打开工程文件夹</button></span><input hidden type="file" id="pairDir" webkitdirectory multiple><button id="template">下载底壳示例 DXF</button></div>
  <input type="file" hidden multiple id="pair" accept=".epcb2,.epru,.epro2,.kicad_pcb,.dxf,.json">
- <button class="quiet" id="switchDraft">只有 PCB？先生成底壳初稿 →</button>
  <details><summary>图层约定与旧版台肩特例</summary><div class="content"><p>外壳尺寸由你指定。演示数据没有实物验证。</p><p>在模型空间用毫米绘制 FB_OUTER 外壁和 FB_CAVITY 内腔，使用直线与四分之一圆弧。用 FB_DATUM 点对齐 PCB 外接框左下角，保持相同方向。</p><p>在 FB_PIN 画定位柱圆，FB_RIB 画闭合矩形支撑面。按示例补上 FB_SEAT 落座线、FB_ROOT 穿过落座高度的竖直线（直柱）或四分之一圆弧（台肩特例）、FB_STOP 限位线和 FB_RULE 公差文字。需要两组限位时同时补 FB_STOP2 与 SPLIT。每个接口保留一个矩形和同层 FBP1 参数文字。图层依次为 FB_PORT、FB_PORT_02 等，HAS_PORT 写开孔总数。FB_RULE 中的 FIX_FEET=1 表示保留本工具生成的四角支撑台。</p>
  <p>旧图的台肩圆角紧邻孔口，仅用于复查这种特殊结构。七家历史答案只对应 ESP32 原图。</p><button data-archive="0">ESP32 台肩特例与历史复算</button> <button data-archive="1">FB-02C 台肩特例</button></div></details>
 </section>
