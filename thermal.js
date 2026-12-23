@@ -42,10 +42,12 @@ const FBThermal=(()=>{
    const model=models.get(ref)||models.get(ref.toUpperCase())||models.get(ref.toLowerCase());
    if(!model)return {ref,status:'missing',title:'',kind:'',height:null,clearance:null,contact:null,message:'未找到该位号的封装模型或位置记录。'};
    const height=finite(model.height)&&model.height>0?model.height:null;
-   const clearance=height!=null&&cavity!=null&&thickness!=null?round(cavity-thickness-height):null;
+   const layer=model.layer===2?2:1;
+   const clearance=height!=null&&layer===1&&cavity!=null&&thickness!=null?round(cavity-thickness-height):null;
    const contact=requireContact?supportCandidate(model,supportBoxes):null;
    let status='ready',message='高度已知，未发现顶面超出所填内腔。';
    if(height==null){status='unknown-height';message='缺少可靠装后高度，请查封装手册或实测。';}
+   else if(layer===2){status='needs-input';message='\u5e95\u9762\u5143\u4ef6\u9700\u8981\u5e95\u90e8\u95f4\u9699\u6570\u636e\u3002';}
    else if(cavity==null||thickness==null){status='needs-input';message=thickness==null?'板厚缺失，无法计算顶部余量。':'请填写从 PCB 支撑面到上盖内侧的内腔高度。';}
    else if(clearance<=0){status='over-height';message=`顶部余量 ${clearance.toFixed(4)} mm，不足以放入所填内腔。`;}
    if(requireContact){
@@ -53,7 +55,7 @@ const FBThermal=(()=>{
     else if(!contact){status=status==='ready'?'needs-contact':status;message+='未发现与该元件平面重叠的底部支撑候选。';}
     else message+='发现与该元件平面重叠的底部支撑候选，仍需核对材料、压力和实际接触。';
    }
-   return {ref,title:model.title||'',kind:model.kind||'',height:round(height),heightSource:model.heightSource||'未提供',clearance,contact,status,message,box:model.box||null};
+   return {ref,title:model.title||'',kind:model.kind||'',layer,height:round(height),heightSource:model.heightSource||'未提供',clearance,contact,status,message,box:model.box||null};
   });
   const blocking=rows.some(row=>['missing','over-height'].includes(row.status));
   const pending=rows.some(row=>['unknown-height','needs-input','needs-contact'].includes(row.status));

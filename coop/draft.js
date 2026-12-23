@@ -63,7 +63,8 @@ const FBDraft=(()=>{
   const src=D.write({...tray,ribs}),shell=D.read(src);
   need(shell.pins.length===pins.length&&shell.ribs.length===ribs.length&&shell.fillet===0,'底壳回读失败，请核对设计尺寸');
   const thermalConfigured=thermalOptions&&((thermalOptions.refs||'').trim()||Number.isFinite(thermalOptions.cavityHeight)||thermalOptions.requireContact);
-  const thermalReview=thermalConfigured?T.review(pcb,{...thermalOptions,supportBoxes:ribs}):null;
+  const thermalSupport=ribs.map(([l,r,b,t])=>[round(l-o.clearance),round(r-o.clearance),round(b-o.clearance),round(t-o.clearance)]);
+  const thermalReview=thermalConfigured?T.review(pcb,{...thermalOptions,supportBoxes:thermalSupport}):null;
   const draft={parameters:structuredClone(o),thermalReview:thermalReview?{options:structuredClone(thermalOptions),review:thermalReview}:null,assumptions:'外壁与内腔按板框外接矩形生成。按所选孔放直柱，支撑面单独设置。须另行确认防转、紧固和实际加工公差',
    profile:'straight',boardSize:[w,h],cavity:[bounds[1],bounds[3]],outerSize:[round(bounds[1]+2*wall),round(bounds[3]+2*wall)],
    selectedHoles:pinIndices.map(i=>holes[i]),pins,ribs,pads,points,rules,sourceThickness:pcb.thickness??null};

@@ -27,7 +27,7 @@ function renderThermalReview(review,target='thermalResult'){
 function runThermalReview(){
  if(!draftBoard){renderThermalReview(null);return null}
  let supportBoxes=[];
- try{supportBoxes=FBDraft.generate(draftBoard.pcb,draftOptions()).draft.ribs}catch{}
+ try{const o=draftOptions(),ribs=FBDraft.generate(draftBoard.pcb,o).draft.ribs;supportBoxes=ribs.map(([l,r,b,t])=>[l-o.clearance,r-o.clearance,b-o.clearance,t-o.clearance])}catch{}
  const review=FBThermal.review(draftBoard.pcb,{...thermalOptions(),supportBoxes});
  draftBoard.thermalReview={options:thermalOptions(),review};renderThermalReview(review);return review;
 }
