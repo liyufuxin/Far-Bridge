@@ -112,11 +112,12 @@ const FBStructure=(()=>{
    const componentColors={IC:[176,119,205],C:[222,164,79],R:[208,127,73],J:[91,145,190],D:[211,91,102],SW:[93,167,125],PART:[126,142,159]};
    const components=Array.isArray(pcb?.componentModels)?pcb.componentModels.slice(0,120):[];
    for(const model of components){
-    const h=Number(model.height);if(!Number.isFinite(h)||h<=0||h>100)continue;
+    const h=Number(model.height),hasHeight=Number.isFinite(h)&&h>0&&h<=100;
     const rings=Array.isArray(model.outline)&&model.outline.length?model.outline:[[[model.x-model.w/2,model.y-model.h/2],[model.x+model.w/2,model.y-model.h/2],[model.x+model.w/2,model.y+model.h/2],[model.x-model.w/2,model.y+model.h/2]]];
     const col=componentColors[model.kind]||componentColors.PART, bottomLayer=model.layer===2, baseZ=bottomLayer?bottom:top, topZ=bottomLayer?bottom-h:top+h;
-    for(const ring of rings){if(!Array.isArray(ring)||ring.length<3)continue;const clean=ring.filter(q=>Array.isArray(q)&&q.length>=2&&q.every(Number.isFinite));if(clean.length<3)continue;
-     face([clean],topZ,col.map(v=>Math.min(255,v+20)));sides(clean,baseZ,topZ,col.map(v=>Math.max(0,v-28)),false,clean);
+    for(const ring of rings){if(!Array.isArray(ring)||ring.length<3)continue;const clean=ring.filter(q=>Array.isArray(q)&&q.length>=2&&q.every(Number.isFinite)).map(([x,y])=>[x+shiftX,y+shiftY]);if(clean.length<3)continue;
+     if(hasHeight){face([clean],topZ,col.map(v=>Math.min(255,v+20)));sides(clean,baseZ,topZ,col.map(v=>Math.max(0,v-28)),false,clean);}
+     else face([clean],bottomLayer?bottom-.006:top+.006,[160,170,181],bottomLayer?down:up);
     }
    }
   }
