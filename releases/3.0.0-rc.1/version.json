@@ -1,0 +1,11 @@
+{
+  "version": "3.0.0-rc.1",
+  "tag": "v3.0.0-rc.1",
+  "prerelease": true,
+  "workbench": "Far-Bridge-3.0.0-rc.1.html",
+  "workbenchSHA256": "f2933064e6a42c372110a8cc90e68ca2cb42018c3f8cbf817c56372c3155c500",
+  "bundle": "Far-Bridge-3.0.0-rc.1.zip",
+  "bundleSHA256": "af9362ee6cede8fbbb260b658206ad4d9e2a0e8b9f08be0e00c83673a77ba614",
+  "manifestSHA256": "54f7e7eb3b2033b1f02bd03f7dea32a92128a1de050d78cd14b2f7ff5d31b127",
+  "files": 37
+}

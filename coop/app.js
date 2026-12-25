@@ -5,20 +5,41 @@ const hash=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA
 const text=(id,v)=>{$(id).textContent=v},buttons=(key,fn)=>document.querySelectorAll(`[data-${key}]`).forEach(b=>fn(b,b.dataset[key]));
 let example,state,selected,extra=[],view='plan',seq=0,timer,revision=0;
 const planColor='#246da2',ribColor='#087b69',trace='#bf5122';
-let sectionTab='seat';
+let sectionTab='seat',partsVisible=true,layerFocus=0,layerXray=false;
 const profile=FBSection.mount(tab=>{sectionTab=tab;showChoices()});
+function syncPartsButton(shellOnly=false){
+ const b=$('partsToggle'),available=!!state?.pcb?.componentModels?.length;
+ const direct=view==='plan'||(view==='solid'&&!shellOnly);
+ b.disabled=!available;
+ if(available&&direct)b.setAttribute('aria-pressed',String(partsVisible));else b.removeAttribute('aria-pressed');
+ text('partsAction',!available?'无元件外形':!direct?'查看元件':partsVisible?'隐藏元件':'显示元件');
+ b.title=!available?'这块板没有可显示的元件外形':!direct?(shellOnly?'切到装配并显示元件':'切到整板并显示元件'):'切换整板和 3D 结构的元件显示，不影响检查结果';
+ $('componentLegend').hidden=!available||!direct||!partsVisible;
+}
+function syncPcbTools(){
+ const pcb=state?.pcb,layers=Array.isArray(pcb?.layers)?pcb.layers:[];
+ const copperView=view==='plan',multi=layers.length>1;
+ if(layerFocus&&!layers.some(x=>x.id===layerFocus)){layerFocus=0;layerXray=false}
+ if(!layerFocus)layerXray=false;
+ $('pcbTools').hidden=!(multi&&copperView);syncPartsButton();
+ $('componentLegend').textContent=copperView&&layerFocus&&!layerXray?'元件参考外形（背景）':'元件参考外形';
+ $('copperLayerWrap').hidden=!multi||!copperView;$('xrayToggle').hidden=!multi||!copperView;$('xrayToggle').disabled=!layerFocus;
+ const select=$('copperLayer');select.replaceChildren(new Option('全部层','0'),...layers.map(x=>new Option(x.name,String(x.id))));select.value=String(layerFocus);
+ $('xrayToggle').textContent=!layerFocus?'层间透视 · 先选一层':layerXray?'透视已开':'层间透视';$('xrayToggle').setAttribute('aria-pressed',String(layerXray));
+}
 function plot(sectionMode){
  if(!state||!selected)return;
  FBHints.close();$('drawingNote').className='';$('drawingNote').hidden=true;text('drawingNote','');
  const solid=view==='solid',section=view==='section';
  $('profile').hidden=!section;$('legend').hidden=section;
  $('diagram').hidden=solid||section;$('solid').hidden=!solid;
+ syncPcbTools();
  text('drawingTitle',section?'装配剖面':solid?'装配示意':view==='corner'?'板边放大':view==='rib'?'支撑面放大':'装配平面');
  const corner=view==='corner';
  const fixedPads=state.opts.pads?.length||0;
  $('ribLegend').hidden=corner||!state.s.ribs.length;text('ribLegend',fixedPads&&view!=='rib'?'支撑筋与支撑台':'支撑筋');
  $('copperLegend').hidden=corner&&selected.r.xy.value>=0;
- text('copperLegend',solid?'定位柱':corner?'重叠区':'底层走线与过孔');
+ text('copperLegend',solid?'定位柱':corner?'重叠区':layerFocus?`${state.pcb.layers.find(x=>x.id===layerFocus)?.name||'选中铜层'}${layerXray?' · 其他层淡化':' · 单层查看'}`:'铜层、网络与过孔');
  $('copperLegend').classList.toggle('clash',corner);
  if(step===0)text('tip',corner?'橙色为重叠区。试试只改底壳内圆角。':'点「板角」查看橙色重叠区。');
  if(step===2)text('tip',solid?`选「只看底壳」，观察支撑筋如何避开走线和过孔。`:'选「3D 结构」再点「只看底壳」，比较修改前后绿色支撑筋的变化。');
@@ -29,7 +50,7 @@ function plot(sectionMode){
   profile.show(state,selected,sectionMode);return;
  }
  showChoices();
- if(solid){model.show(state,selected);return}
+ if(solid){model.show(state,selected,partsVisible);return}
  const {s,g}=state,p=selected,r=p.r, xy=r.xy,mid=xy.at.map((x,i)=>(x+xy.wall[i])/2);
  const near=(o,a)=>o&&a&&o.net===a.net&&o.x===a.x&&o.y===a.y;
  const interest=[...g.bottom,...g.vias].filter(o=>near(o,r.rib.lines.min)||near(o,r.rib.vias.min));
@@ -54,8 +75,52 @@ function plot(sectionMode){
  for(const box of s.ribs)v+=shape(contour.box(box),'#8396a32a','#899aaa',.7);
  for(const box of p.proposal.ribs)v+=shape(contour.box(box),'#85cdb6',ribColor,1.2);
  if(view!=='corner'){
-  for(const a of g.bottom)v+=line([a.x,a.y],[a.u,a.v],trace,Math.max(1,a.w*scale),`opacity="${interest.includes(a)||view==='rib'?1:.43}"`);
-  for(const a of g.vias)v+=dot([a.x,a.y],Math.max(1.8,a.w*scale/2),trace)+dot([a.x,a.y],Math.max(.65,a.d*scale/2),'white');
+  const pcb=state.pcb||{},bounds=pcb.outline?.length?contour.bounds(pcb.outline):contour.bounds(g.outline),dx=(s.datum?.[0]??0)-bounds[0],dy=(s.datum?.[1]??0)-bounds[2];
+  const layerLines=pcb.lines||[],layerInk=id=>({1:'#c4532c',2:'#176ba0',15:'#09866d',16:'#8b53a7'})[id]||`hsl(${(id*137)%360} 58% 42%)`;
+  const layerName=id=>id===12?'多层通孔':pcb.layers?.find(a=>a.id===id)?.name||`铜层 ${id}`;
+  const layerAlpha=id=>!layerFocus||id===layerFocus?1:(layerXray ? .2 : 0);
+  const transformed=rotate
+   ?`matrix(0 ${-scale} ${scale} 0 ${350+(dy-cy)*scale} ${154+(cx-dx)*scale})`
+   :`matrix(${scale} 0 0 ${-scale} ${350+(dx-cx)*scale} ${154+(cy-dy)*scale})`;
+  if(partsVisible)for(const m of pcb.componentModels||[]){
+   const face=m.layer===2?2:1,alpha=layerFocus&&!layerXray?0.45:layerAlpha(face);if(!alpha)continue;
+   let rings=(m.outline||[]).filter(q=>Array.isArray(q)&&q.length>=3&&q.every(a=>Array.isArray(a)&&a.length>=2&&a.every(Number.isFinite))).map(q=>q.map(([x,y])=>[x+dx,y+dy]));
+   if(!rings.length&&[m.x,m.y,m.w,m.h].every(Number.isFinite)){
+    const angle=(m.angle||0)*Math.PI/180,co=Math.cos(angle),si=Math.sin(angle);
+    rings=[[[-m.w/2,-m.h/2],[m.w/2,-m.h/2],[m.w/2,m.h/2],[-m.w/2,m.h/2]].map(([x,y])=>[m.x+x*co-y*si+dx,m.y+x*si+y*co+dy])];
+   }
+   if(!rings.length)continue;
+   const shapePath=rings.map(q=>'M'+q.map(pt=>to(pt).join(',')).join('L')+'Z').join('');
+   const color=({IC:'#a981bd',C:'#d39a43',R:'#bd7548',J:'#5c91b6',D:'#d16669',SW:'#589b76',PART:'#7f909d'})[m.kind]||'#7f909d';
+   const labelText=esc([m.ref||m.label||m.id,m.title,m.height?`${m.height} mm`:null].filter(Boolean).join(' · '));
+   v+=`<path data-component="${esc(m.ref||m.id||'元件')}" d="${shapePath}" fill="${color}" fill-opacity=".12" stroke="${color}" stroke-width=".7" stroke-opacity=".88" opacity="${alpha}"><title>${labelText}</title></path>`;
+  }
+  v+=`<defs><clipPath id="copperClip"><path d="${[g.outline,...g.cutouts].map(path).join('')}" clip-rule="evenodd"/></clipPath></defs><g clip-path="url(#copperClip)">`;
+  for(const a of layerLines){
+   const alpha=layerAlpha(a.layer);if(!alpha)continue;
+   const title=esc([layerName(a.layer),a.net||'无网络名'].join(' · '));
+   v+=`<g data-copper="${a.layer}" opacity="${alpha}"><title>${title}</title>${line([a.x+dx,a.y+dy],[a.u+dx,a.v+dy],layerInk(a.layer),Math.max(1,a.w*scale))}</g>`;
+  }
+  for(const pad of pcb.pads||[]){
+   const alpha=pad.drill?1:layerAlpha(pad.layer);if(!alpha)continue;
+   const [x,y]=to([pad.x+dx,pad.y+dy]),angle=rotate?(pad.angle||0)-90:-(pad.angle||0);
+   const body=pad.round?`<ellipse rx="${pad.w*scale/2}" ry="${pad.h*scale/2}" fill="${layerInk(pad.layer)}"/>`:`<rect x="${-pad.w*scale/2}" y="${-pad.h*scale/2}" width="${pad.w*scale}" height="${pad.h*scale}" rx="${pad.oval?Math.min(pad.w,pad.h)*scale/2:Math.min(1,pad.w*scale*.12)}" fill="${layerInk(pad.layer)}"/>`;
+   const drill=pad.drill?`<g transform="rotate(${rotate?-(pad.drill.angle||0):(pad.drill.angle||0)})"><ellipse rx="${pad.drill.w*scale/2}" ry="${pad.drill.h*scale/2}" fill="#edf4f8" stroke="#416578" stroke-width=".45"/></g>`:'';
+   const title=esc([pad.id,pad.net||'无网络名',layerName(pad.layer),pad.drill?'金属化通孔焊盘':''].filter(Boolean).join(' · '));
+   v+=`<g data-copperpad="${esc(pad.id)}" data-pad-layer="${pad.layer}" data-through="${!!pad.drill}" transform="translate(${x} ${y}) rotate(${angle})" opacity="${alpha}"><title>${title}</title>${body}${drill}</g>`;
+  }
+  for(const via of pcb.vias||[]){
+   const alpha=via.through||!layerFocus?1:layerAlpha(via.layer);if(!alpha)continue;
+   const [x,y]=to([via.x+dx,via.y+dy]),rr=via.w*scale/2,dr=via.d*scale/2,title=esc([via.net||'无网络名',via.through?'贯通孔':'过孔'].join(' · '));
+   v+=`<g data-coppervia="true" opacity="${alpha}"><title>${title}</title><circle cx="${x}" cy="${y}" r="${rr}" fill="#c3a45f"/><circle cx="${x}" cy="${y}" r="${dr}" fill="#eef4f8"/></g>`;
+  }
+  for(const pour of pcb.filled||[]){
+   const alpha=layerAlpha(pour.layer);if(!alpha)continue;
+   const d=(pour.groups||[]).map(group=>(group.paths||[]).map(pourGeometry.svgPath).join('')).join('');if(!d)continue;
+   const title=esc([layerName(pour.layer),pour.net||'无网络名','已保存铺铜'].join(' · '));
+   v+=`<g data-copper-fill="${pour.layer}" opacity="${alpha}" transform="${transformed}"><title>${title}</title><path d="${d}" fill="${layerInk(pour.layer)}" fill-opacity=".19" fill-rule="evenodd" stroke="${layerInk(pour.layer)}" stroke-width=".12"/></g>`;
+  }
+  v+='</g>';
   for(const k of r.rib.keys){let [x,y]=to([k.x,k.y]);v+=dot([k.x,k.y],4,k.in?'#142c42':'#c43226','white',1.5);v+=rotate?label(x,y+Math.max(38,height*scale/2+24),k.ref,'#1a354c'):label(x+10,y+5,k.ref,'#1a354c','start')}
  }
  if(view==='corner'){
@@ -101,7 +166,7 @@ function table(id,list){
  $(id).querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{leaveGuide();select(list[i]);if(id==='previous')$('selection').scrollIntoView({block:'center'})});
 }
 function select(p){
- selected=p;revision++;plot();renderReview();renderPort();refreshPanel();table('compare',rows());table('previous',state.previous);
+ selected=p;revision++;FBTrial.refresh();plot();renderReview();renderPort();refreshPanel();table('compare',rows());table('previous',state.previous);
  FBHints.update();
  const {xy,rib,wall,seat,limit}=p.r,groups=limit.groups;
  text('selection',p.label+' · '+p.kind);text('selectionStatus',p.pass?countChecks()+'通过':'暂停候选图导出');$('selectionStatus').className=p.pass?'pass':'fail';
@@ -137,9 +202,9 @@ function select(p){
  text('message',state.opts.reviewWindow?'请先在「编辑接口开孔」中重新核对方向和尺寸。':blocked?reviewSummary(reviewNow())+'。可保存报告，暂不导出复核图。':help);
 }
 function reset(){
- FBHints.close();$('activeName').hidden=true;clearTimeout(timer);seq++;revision++;state=null;selected=null;extra=[];
+ FBHints.close();$('activeName').hidden=true;clearTimeout(timer);seq++;revision++;state=null;selected=null;extra=[];partsVisible=true;layerFocus=0;layerXray=false;syncPartsButton();
  $('reviewPanel').hidden=$('portResult').hidden=$('changeBar').hidden=true;$('portOpen').disabled=$('changePCB').disabled=true;
- $('results').hidden=true;$('download').disabled=true;$('alert').hidden=true;
+ FBTrial.refresh();$('results').hidden=true;$('download').disabled=true;$('alert').hidden=true;
  $('profile').hidden=true;$('legend').hidden=false;profile.clear();
  $('guide').hidden=true;$('solid').hidden=true;$('diagram').hidden=false;text('quick','');text('advice','');$('suggest').hidden=true;model.clear();
  text('diagram','');text('caption','');text('sourceNote','');text('answer','');$('task').value='';$('raw').value='';
@@ -213,21 +278,41 @@ function openBoard(e,demo=false){
  text('meta',e.boardFile+' + '+e.shellFile);buttons('board',(b,i)=>b.setAttribute('aria-pressed',DATA.examples[i]===e));
  buttons('mode',(b,i)=>{b.hidden=e.id==='import'&&i!=='0'});preset(e.id==='import'?0:1);
 }
-function save(name,content){
+let exportCounter=0;
+function save(name,content,trial=null){
  const link=document.createElement('a'),url=URL.createObjectURL(new Blob([content],{type:'application/octet-stream'}));link.href=url;
- const q=state?.opts;link.download=name==='ESP-straight.dxf'?name:`FB-${example.draft?'draft':example.id}-${q.inset}-${q.net}-${q.minWall}-${name}`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1800);
+ const q=state?.opts,ports=selected?.r.port,stage=example?.twin;
+ const board=stage!=null?'ABCD'[stage]+'版':example?.draft?'draft':example?.id;
+ const edits=example?.change&&selected?revisionDiff(selected).geometry.some(v=>/改孔|已新增|已移除/.test(v))?'改孔后':'沿用原孔':'';
+ const tags=[edits,ports?FBPorts.items(ports).length+'孔'+(ports.ok?'通过':'复核中'):'无开孔',selected?.id||''].filter(Boolean).join('-');
+ const prefix=trial&&trial.scenario!=='current'?'FB-02C-演示-'+(trial.scenario==='long'?'长母座':'短母座'):q?`FB-${board}-${q.inset}-${q.net}-${q.minWall}-${tags}`:'FB';
+ link.download=name==='ESP-straight.dxf'?name:`${prefix}-${++exportCounter}-${name}`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1800);
 }
 $('download').onclick=()=>{if(selected?.pass&&!reviewBlocked()&&(selected.id!=='base'||example.change))save((selected.id==='base'?'reviewed':selected.id)+'.dxf',selected.dxf)};
 $('orig').onclick=()=>{if(state&&!state.opts.reviewWindow)save('input.dxf',state.input)};
 $('report').onclick=async()=>{
  if(!state)return;
- const z=model.assumptions(state.s);const start=revision,all=[...rows(),...state.previous],s=state,e=example,id=selected.id;
+ const z=model.assumptions(state.s),verticalInsertion=FBTrial.report();const start=revision,all=[...rows(),...state.previous],s=state,e=example,id=selected.id;
  try{
   const alternatives=await Promise.all(all.map(async({outline,dxf,...p})=>({...p,dxfSHA256:await hash(dxf)})));
-  const report={version:DATA.cfg.version,thermalReview:e.draft?.thermalReview||null,pcbReview:reviewRecord(),previewOnly:z,pinProfile:s.s.fillet===0?'straight':'shoulder',draft:e.draft||null,unit:'mm',window:s.s.extraPorts?null:s.s.port||null,windows:fbCaseCAD.windows(s.s),revision:e.change?{...e.change,current:revisionDiff(selected)}:null,areaUnit:'mm²',source:{board:e.boardFile,boardSHA256:e.hash,case:e.shellFile,caseSHA256:await hash(e.src),document:e.document||null},board:s.board,conditions:s.opts,rules:s.s.rules,edgeGaps:s.edge,support:s.points,referenceArea:s.reference,selected:id,strategies:DATA.cfg.strategies,issues:s.issues,alternatives,notes:[...FBSolve.notes,...(s.s.port?[...fbCaseCAD.windows(s.s).map(a=>a.ref+' · '+portSource(a,FBPorts.needsReview(a,s.opts.reviewWindow))),'仅检查直插矩形包络。端面内缩以外壁为零，向内为正。留边为名义值。']:[]),'历史答案仅离线重算。额外支撑点来自顶面焊盘中心外接框，需设计者确认。']};
+  verticalInsertion.schemeSHA256=alternatives.find(p=>p.id===id).dxfSHA256;
+  const report={version:DATA.cfg.version,verticalInsertion,thermalReview:e.draft?.thermalReview||null,pcbReview:reviewRecord(),previewOnly:z,pinProfile:s.s.fillet===0?'straight':'shoulder',draft:e.draft||null,unit:'mm',window:s.s.extraPorts?null:s.s.port||null,windows:fbCaseCAD.windows(s.s),revision:e.change?{...e.change,current:revisionDiff(selected)}:null,areaUnit:'mm²',source:{board:e.boardFile,boardSHA256:e.hash,case:e.shellFile,caseSHA256:await hash(e.src),document:e.document||null},board:s.board,conditions:s.opts,rules:s.s.rules,edgeGaps:s.edge,support:s.points,referenceArea:s.reference,selected:id,strategies:DATA.cfg.strategies,issues:s.issues,alternatives,notes:[...FBSolve.notes,...(s.s.port?[...fbCaseCAD.windows(s.s).map(a=>a.ref+' · '+portSource(a,FBPorts.needsReview(a,s.opts.reviewWindow))),'仅检查直插矩形包络。端面内缩以外壁为零，向内为正。留边为名义值。']:[]),'历史答案仅离线重算。额外支撑点来自顶面焊盘中心外接框，需设计者确认。']};
   if(start===revision)save('report.json',JSON.stringify(report,null,2));
  }catch(e){if(start===revision)text('message',e.message)}
 };
+$('partsToggle').onclick=()=>{
+ if(!state||!selected)return;
+ if(view==='solid'&&model.shellOnly()){
+  partsVisible=true;model.pose('join',true);
+  return;
+ }
+ if(view==='plan'||view==='solid')partsVisible=!partsVisible;
+ else{view='plan';partsVisible=true}
+ plot();
+};
+$('copperLayer').onchange=e=>{layerFocus=Number(e.target.value)||0;if(!layerFocus)layerXray=false;plot()};
+$('xrayToggle').onclick=()=>{if(!layerFocus)return;layerXray=!layerXray;plot()};
+window.addEventListener('blur',()=>{if(layerXray){layerXray=false;plot()}});
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('task').value);text('answer','已复制当前任务。')}catch{$('task').focus();$('task').select();text('answer','已选中任务文字，请按 Ctrl+C。')}};
 function insert(p){extra=extra.filter(q=>q.id!==p.id);extra.push(p);select(p)}
 $('apply').onclick=()=>{if(!state)return;leaveGuide();try{const raw=$('raw').value.trim();const p=state.proposal(raw);p.raw=raw;insert(p);text('answer',p.pass?'本机复核通过。':p.reasons.join('。'))}catch(e){extra=extra.filter(q=>q.id!=='ai');select(state.baseline);text('answer','未接收提案。'+e.message)}};

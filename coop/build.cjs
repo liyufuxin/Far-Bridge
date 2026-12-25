@@ -1,17 +1,20 @@
 'use strict';
 const {read,sha,examples,historical,cfg}=require('./fixtures.cjs'),fs=require('node:fs'),path=require('node:path');
-const lib=['outline','pour-geometry','copper','formats','pro-project','bundle','dxf-base','case-dxf','case-mate','case-task'].map(name=>read('../'+name+'.js')).concat(read('engine.js'),read('ports.js'),read('check.js'),read('board-review.js'),read('draft.js'),read('../thermal.js'),read('raster.js'),read('structure.js'),read('section.js')).join('\n');
+const lib=['outline','pour-geometry','copper','formats','pro-project','bundle','dxf-base','case-dxf','case-mate','case-task'].map(name=>read('../'+name+'.js')).concat(read('engine.js'),read('ports.js'),read('check.js'),read('board-review.js'),read('../thermal.js'),read('draft.js'),read('raster.js'),read('insertion.js'),read('structure.js'),read('section.js')).join('\n');
 const twin=require('./port-fixtures.cjs').twins();
-const data={cfg,twin:{cards:twin.cards,src:twin.src},archive:historical.map(({src,shellFile,history})=>({src,shellFile,history:history.map(({id,vendor,raw})=>({id,vendor,raw}))})),examples:examples.map(e=>({...e,pcb:Object.fromEntries(['outline','mounting','lines','vias','mountingRefs','thickness','omitted','format','cutouts','pads','skipped','layers','pours','filled'].map(k=>[k,e.pcb[k]])),history:e.history.map(({id,vendor,raw})=>({id,vendor,raw}))}))};
-const replace={STYLE:read('style.css')+'\n'+read('workspace.css'),LIBS:lib,APP:[read('app.js'),read('draft-ui.js'),read('ports-ui.js'),read('review-ui.js'),read('hints.js'),read('guide.js')].join('\n'),BRAND:read('brand.svg').trim(),DATA:JSON.stringify(data).replaceAll('<','\\u003c')};
-const html=read('index.html').replace(/__(STYLE|LIBS|APP|BRAND|DATA)__/g,(_,k)=>replace[k]).replaceAll('\r\n','\n');
+const data={cfg,twin:{cards:twin.cards,src:twin.src},archive:historical.map(({src,shellFile,history})=>({src,shellFile,history:history.map(({id,vendor,raw})=>({id,vendor,raw}))})),examples:examples.map(e=>({...e,pcb:Object.fromEntries(['outline','curved','mounting','lines','vias','mountingRefs','componentModels','thickness','omitted','format','cutouts','pads','skipped','layers','pours','filled'].map(k=>[k,e.pcb[k]])),history:e.history.map(({id,vendor,raw})=>({id,vendor,raw}))}))};
+const replace={STYLE:read('style.css')+'\n'+read('workspace.css')+'\n'+read('insertion.css'),TRIAL:read('insertion.html'),LIBS:lib,APP:[read('app.js'),read('draft-ui.js'),read('ports-ui.js'),read('review-ui.js'),read('hints.js'),read('insertion-ui.js'),read('guide.js')].join('\n'),BRAND:read('brand.svg').trim(),DATA:JSON.stringify(data).replaceAll('<','\\u003c')};
+const icons=source=>source.replace(/__ICON_([a-z-]+)__/g,(_,name)=>read(`lucide/${name}.svg`).trim().replace('<svg','<svg aria-hidden="true" focusable="false"'));
+replace.TRIAL=icons(replace.TRIAL);
+const html=icons(read('index.html')).replace('</head>',`<!-- Lucide icons\n${read('lucide/LICENSE')}\n--></head>`).replace(/__(STYLE|LIBS|APP|BRAND|DATA|TRIAL)__/g,(_,k)=>replace[k]).replaceAll('\r\n','\n');
 const out=path.resolve(process.argv[2]||path.join(__dirname,'dist'));
 fs.mkdirSync(out,{recursive:true});const name='Far-Bridge-'+cfg.version+'.html';fs.writeFileSync(path.join(out,name),html);
 for(const e of examples){fs.writeFileSync(path.join(out,e.boardFile),read(e.id==='esp'?'../examples/demo.epru':'../samples/Fan.epcb2'));fs.writeFileSync(path.join(out,e.shellFile),e.src)}
+const multiBoardFixture=path.join(__dirname,'fixtures','multi-board.epro2');fs.copyFileSync(multiBoardFixture,path.join(out,'双PCB工程-导入测试.epro2'));
 console.log(name,sha(html),Buffer.byteLength(html));
 // Rebuild all evidence from the bundled originals, never copy an old test record.
 const {run}=require('./fixtures.cjs'),assert=require('node:assert/strict');
-const manifest=[name,...examples.flatMap(e=>[e.boardFile,e.shellFile])];
+const manifest=[name,...examples.flatMap(e=>[e.boardFile,e.shellFile]),'双PCB工程-导入测试.epro2'];
 function write(relative,data){
  const target=path.join(out,relative);fs.mkdirSync(path.dirname(target),{recursive:true});
  fs.writeFileSync(target,typeof data==='string'?data:JSON.stringify(data,null,2)+'\n');manifest.push(relative);
@@ -81,9 +84,30 @@ const verified=[dxfRecord(twin.steps[4],2),dxfRecord(twin.counter[1],3)];
 write('双接口改版/逐步复核.json',{version:cfg.version,unit:'mm',notice:'模拟夹具，非电气设计。禁止投产。',boards:twin.cards.map(({data,...q})=>q),conditions:twin.opts,steps,verified});
 const taskData=R.fileData(task,cfg.version);
 write('双接口改版/改版任务-J1.json',{data:taskData,checksum:sha(JSON.stringify(taskData))});
+const insertion=require('./insertion');
+const contrast=['长母座','短母座'].map((label,i)=>{
+ const {state,p,z}=insertion.sample(examples[1],cfg.strategies,!!i),r=insertion.check(state,p,z).report;
+ assert.equal(r.status,i?'clear':'blocked');assert.equal(r.stop,i?0:5.4);assert(p.pass);
+ const copy=state.reread(p.dxf);assert.deepEqual(copy.r,p.r);assert.deepEqual(insertion.check(state,copy,z).report,r);
+ const file=`垂直装入/${i?'B':'A'}-${label}.dxf`;write(file,p.dxf);
+ return {scenario:i?'short':'long',label,file,schemeSHA256:sha(p.dxf),scheme:p.id,staticPass:p.pass,staticResults:p.r,window:state.s.port,socket:state.pcb.componentModels[0],...r};
+});
+assert.deepEqual(contrast[0].window.box,contrast[1].window.box);
+write('垂直装入/长短母座对照.json',{version:cfg.version,board:examples[1].boardFile,boardSHA256:examples[1].hash,scope:'仅假设安装模拟 J1，固定 XY 姿态，按名义尺寸自上而下装入。演示不可投产。母座外形与高度不写入 DXF，请用 HTML 内置长短示例复现。',contrast});
+const releaseDoc=file=>read(file).replaceAll('__VERSION__',cfg.version).replace(/\r\n/g,'\n');
+write('自测步骤.txt',releaseDoc('release/steps.txt').replace(/\n/g,'\r\n'));
+write('版本说明与2.0.0对照.md',releaseDoc('release/comparison.md'));
+write('自测报告修复记录.md',releaseDoc('release/controls.md'));
 write('先读我.txt',`Far Bridge ${cfg.version}  |  板壳协同 · 离线体验
 
 解压后双击 ${name}，用 Edge 或 Chrome 打开。只体验演示也可以单独复制这份 HTML，无需联网、安装或注册。
+
+在板角、支撑筋或装配剖面点「查看元件」，进入整板。在整板和 3D 结构中，用同一按钮隐藏或恢复元件。没有外形数据时会显示「无元件外形」。
+垂直装入画面下方显示当前朝向。点方位可切换六个标准视图。滚轮对准光标缩放，Shift 拖动平移，点倍率居中回到 100%，双击恢复初始视角。操作只改变观察方式。
+
+先试「垂直装入」
+点顶部「垂直装入」→「示例 A · 长母座」→「播放装入」。六项静态检查都通过，但 J1 距落座还有 5.400 mm 就碰到窗口上方的实壁。点「只看终位」观察开孔。切换到「示例 B · 短母座」再播放，前端收回了 1.250 mm，可以落座。两个示例只假设安装 J1，独立于当前工程。示例 DXF 不包含母座外形，请在 HTML 内切换示例复现。
+「当前方案」按已读板体、元件包络及底壳的名义尺寸检查单一路径。缺失高度可在试装中临时补录，留空更新即恢复。试装受阻不改变静态导出资格。首次接触只针对已知模型，缺数、相切、未解析项应另行核对。完整步骤和对照说明见包根目录。
 
 第一次用
 只有板图时，点「检查我的工程」，选一份 PCB，再点「用这块板生成底壳」。核对板名、尺寸、定位孔和支撑位置后，点「生成初稿并检查」。初稿尺寸是设计假设。已有配套 DXF 或本版任务 JSON 时，在第二栏选择它即可复核或恢复任务。
@@ -91,6 +115,9 @@ write('先读我.txt',`Far Bridge ${cfg.version}  |  板壳协同 · 离线体�
 跟着左侧蓝色按钮走四步。看橙色重叠区，比较两种改图，把壁厚要求提高，再下载候选图并选回它复核。
 第三步切到「只看底壳」，点图下的「修改前」和「多留支撑面」，观察支撑筋给哪些位置让了路。橙色直柱定位，四角的绿色小台托板，中间的筋支撑按键或旋钮。四个小台也参与避让检查。选「支撑筋」可以对照走线与过孔。
 拖动 3D 模型可旋转，滚轮缩放，Shift 拖动平移，双击复位。键盘方向键、加减号和 Home 也可操作。
+
+试试高度检查
+点「从 PCB 设计底壳」→「试用 ESP32-S3」。在生成初稿前展开「高度与散热前置检查」，位号填 C1,J1，上盖内腔高度填 2.5 mm，点「运行前置检查」。内腔从支撑面量起，减去板厚 1.6 mm 和 C1 高度 0.8 mm，余量为 0.1 mm。J1 缺少可靠高度，保留待核。把内腔改到 2.3 mm，C1 将超出 0.1 mm。点「生成初稿并检查」，再点「保存对比报告」。报告的 thermalReview.review.rows 记录本次检查，未填参数时 thermalReview 为空。这里只测试尺寸，不推断实际发热或温度。
 
 试试「双接口改版」
 点击页面顶部「双接口改版」，按蓝色提示换到 B 版，点「只对齐 J1」。J1 和 J3 都已对正，但隔墙名义值 0.700 mm，两孔各向对方偏移 0.100 mm 后，最坏只有 0.500 mm，比要求少 0.100 mm。展开「给画板 AI 的改版要求」可查看建议轴距和改图约束，复制前请自行核对。此操作仅复制文字。换到 C 版，再次对齐 J1，最坏隔墙恢复到 0.700 mm。点 J3 可以核对它的窗口始终未动。每一步都能保存报告，点「返回换板前」逐次回退。
@@ -115,8 +142,8 @@ write('先读我.txt',`Far Bridge ${cfg.version}  |  板壳协同 · 离线体�
 
 怎么看结果
 「多留支撑面」为 area，「多留净距」为 gap。仅导出通过检查的候选参考层，保留工程原图。请同时保存报告，其中包含壁厚下限与额外支撑位号。ESP32 演示最后一步壁厚下限为 1.50 mm，异形板为 1.80 mm。
-3D 的高度预设为演示假设。启用开孔时，支撑高度与侧壁高度取自接口参数，两者参与开孔检查。分解距离仅供观察。只复核已读几何和局部剖面。未核算整机碰撞、接口实体、线缆、强度、热性能或加工，请勿直接投产。
+3D 的高度预设为演示假设，支撑面、侧壁和柱高参与垂直装入试算。启用开孔时，支撑高度与侧壁高度取自接口参数，两者参与开孔检查。分解距离仅供观察。只复核已读几何和局部剖面。未核算整机碰撞、接口实体、线缆、强度、热性能或加工，请勿直接投产。
 两套底壳均为演示设计。ESP32 略过 18 项未支持图元，RV1 取三个顶层焊盘中心外接框的中点作为假定支撑位置。台肩特例需从「检查我的工程」单独打开。旧图有台肩圆角，七家历史答复来自 2.0.0，未新增厂商实测。
 `.replace(/\r?\n/g,'\r\n'));
 fs.writeFileSync(path.join(out,'SHA256.txt'),manifest.sort().map(n=>sha(fs.readFileSync(path.join(out,n)))+'  '+n+'\n').join(''));
-console.log(`${manifest.length} verified files, ${trials.length} presets, ${trials.reduce((n,t)=>n+t.reread,0)} standard DXF round trips, 2 single-window and 5 twin-window round trips plus C/D task verification`);
+console.log(`${manifest.length} verified files, ${trials.length} presets, ${trials.reduce((n,t)=>n+t.reread,0)} standard DXF round trips, 2 single-window and 5 twin-window round trips plus C/D task verification and 2 vertical insertion round trips`);

@@ -29,7 +29,7 @@ function renderReview(){
  $('reviewStats').hidden=$('reviewDetail').hidden=!b;
  $('reviewSwap').hidden=!!b;$('reviewSave').disabled=!b&&!!state.opts.reviewWindow;
  const todo=FBPorts.items(selected.r.port).find(q=>q.pending);
- const locate=todo?.ref||(!r.aligned&&b?.ok&&portResult(t.move)?.anchor?t.move:null);
+ const locate=todo?.ref||((!b||!r.aligned&&b.ok)&&portResult(t.move)?.anchor?t.move:null);
  const action=$('reviewAction');action.hidden=!locate||example.twin!=null;
  if(!action.hidden){
   text('reviewAction',todo?`核对 ${locate} 尺寸`:`查看 ${locate} 开孔`);

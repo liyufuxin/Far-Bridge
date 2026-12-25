@@ -1,0 +1,32 @@
+<dialog id="trialDialog" aria-labelledby="trialTitle">
+ <div class="trialHead"><div><h2 id="trialTitle">垂直装入</h2><p>保持板面水平，沿 −Z 下降至支撑面</p></div><button id="trialClose" autofocus>关闭</button></div>
+ <div class="trialTabs" aria-label="切换检查对象"><button data-trial="current">当前方案</button><button data-trial="long">示例 A · 长母座</button><button data-trial="short">示例 B · 短母座</button></div>
+ <div class="trialLayout">
+  <div class="trialViewer">
+   <div id="trialStage"><div class="trialHud"><span id="trialPhase"></span><span><span id="trialDistanceLabel">距落座</span>　<b id="trialDistance"></b></span></div>
+    <canvas id="trialCanvas" tabindex="0" aria-label="垂直装入三维预览，拖动旋转，滚轮或加减号缩放，Shift 拖动平移，双击或 Home 复位" aria-describedby="trialFacing" title="拖动旋转 · 滚轮缩放 · Shift 拖动平移 · 双击复位"></canvas>
+    <p hidden id="trialFailure"></p>
+    <div class="trialCamera" role="group" aria-label="试装视角">
+     <label class="trialOrientation" title="切换视角，正面对应板图下边">
+      __ICON_compass__<span id="trialFacing"></span>__ICON_chevron-down__
+      <select id="trialDirection" aria-label="切换试装视角" aria-describedby="trialFacing">
+       <option value="free" disabled>当前视角</option>
+       <option value="front">正视 · 下侧壁</option><option value="back">后视 · 上侧壁</option>
+       <option value="left">左视 · 左侧壁</option><option value="right">右视 · 右侧壁</option>
+       <option value="top">俯视 · 板顶</option><option value="bottom">仰视 · 壳底</option>
+      </select>
+     </label>
+     <div class="trialLens"><button id="trialMinus" title="缩小" aria-label="缩小试装画面">__ICON_minus__</button><button id="trialZoom" title="恢复 100% 并居中" aria-label="恢复原始倍率并居中">100%</button><button id="trialPlus" title="放大" aria-label="放大试装画面">__ICON_plus__</button></div>
+     <button id="trialHome" title="视角复位" aria-label="视角复位">__ICON_rotate-ccw__</button>
+    </div>
+   </div>
+   <input id="trialSlider" type="range" min="0" max="1000" value="0" aria-label="装入进度">
+   <div class="trialButtons"><button class="primary" id="trialPlay">播放装入</button><button id="trialReset">回到起点</button><button id="trialStop">看接触点</button><button id="trialEnd">只看终位</button></div>
+  </div>
+  <div class="trialFacts"><p id="trialSource"></p><span id="trialStatic"></span><h2 id="trialStatus" role="status"></h2><b id="trialPair"></b><div id="trialData"></div><p id="trialWhy"></p><p id="trialNotes"></p>
+   <details id="trialEditor"><summary>补录装后高度</summary><p>单位 mm。留空后更新可恢复原值。手填值只用于本轮试装，换板或重算条件后清除。</p><div class="trialEdit"><select id="trialRef" aria-label="元件位号"></select><input id="trialHeight" type="number" step="any" min="0.001" max="100" aria-label="装后高度，毫米"><button id="trialApply">更新</button></div></details>
+   <button id="trialExport">保存试装报告</button>
+  </div>
+ </div>
+ <div class="trialFooter"><p id="trialBasis"></p><p>以底壳内底面为 Z 轴零点。按名义尺寸检查已建模对象，未叠加公差。静态导出资格独立，结果仅适用于本路径。斜装、受力、线缆与整机碰撞仍需另行验证。</p></div>
+</dialog>

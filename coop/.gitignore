@@ -1,1 +1,5 @@
 /dist/
+/dist-*/
+/unpacked/
+/*-体验包.zip
+/*-自测包.zip

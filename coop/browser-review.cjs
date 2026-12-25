@@ -50,7 +50,7 @@ module.exports=async function testReview({p,click,wait,dl,noOverflow,frame,file,
  await p.fill('#minWall','1');await wait();assert((await read()).accepted);
  await p.click('#reviewStop');assert(!await p.isVisible('#reviewPanel'));assert.equal(JSON.parse(await dl('report')).pcbReview,null);
  await importTask('C',task,/原 PCB/);await importTask('B',Buffer.from(task.toString().replace('J1','J4')),/已变/);
- await importTask('B',task);await swap('C');await p.click('#reviewAction');assert.equal(await p.evaluate(()=>activePort().ref),'J1');await click('#portAlign');assert((await read()).accepted);
+ await importTask('B',task);assert.match(await p.innerText('#reviewAction'),/查看 J1 开孔/);await p.click('#reviewAction');assert.equal(await p.evaluate(()=>activePort().ref),'J1');await swap('C');await p.click('#reviewAction');assert.equal(await p.evaluate(()=>activePort().ref),'J1');await click('#portAlign');assert((await read()).accepted);
  await swap('D');assert.deepEqual((await read()).board.checks.map(q=>q.dx),[0,.2]);assert(!(await read()).accepted);
  await click('#goBack');assert((await read()).accepted);await click('#goBack');assert.equal((await read()).board,null);
  await p.click('#reviewStop');await focus('J3');await lock();assert.equal((await read()).target.move,'J3');

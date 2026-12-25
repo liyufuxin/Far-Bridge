@@ -166,6 +166,8 @@ async function test(channel){
   await require('./browser-ports.cjs')({p,click,wait,dl,upload,noOverflow,screenshot,frame,file,channel});
   await require('./browser-twins.cjs')({p,click,wait,dl,upload,noOverflow,frame,file,channel});
   await require('./browser-review.cjs')({p,click,wait,dl,upload,noOverflow,frame,file,channel});
+  await require('./browser-insertion.cjs')({p,channel,dl,wait,noOverflow,tourReady});
+  await require('./browser-view.cjs')({p,frame,channel,tourReady,wait,file});
   assert.deepEqual(errors,[]);console.log(channel,z.version(),n,'candidate downloads OK. No page errors');
  }finally{await Promise.race([z.close(),new Promise(resolve=>setTimeout(resolve,1500))])}
 }

@@ -35,7 +35,7 @@
  <details><summary>图层约定与旧版台肩特例</summary><div class="content"><p>外壳尺寸由你指定。演示数据没有实物验证。</p><p>在模型空间用毫米绘制 FB_OUTER 外壁和 FB_CAVITY 内腔，使用直线与四分之一圆弧。用 FB_DATUM 点对齐 PCB 外接框左下角，保持相同方向。</p><p>在 FB_PIN 画定位柱圆，FB_RIB 画闭合矩形支撑面。按示例补上 FB_SEAT 落座线、FB_ROOT 穿过落座高度的竖直线（直柱）或四分之一圆弧（台肩特例）、FB_STOP 限位线和 FB_RULE 公差文字。需要两组限位时同时补 FB_STOP2 与 SPLIT。每个接口保留一个矩形和同层 FBP1 参数文字。图层依次为 FB_PORT、FB_PORT_02 等，HAS_PORT 写开孔总数。FB_RULE 中的 FIX_FEET=1 表示保留本工具生成的四角支撑台。</p>
  <p>旧图的台肩圆角紧邻孔口，仅用于复查这种特殊结构。七家历史答案只对应 ESP32 原图。</p><button data-archive="0">ESP32 台肩特例与历史复算</button> <button data-archive="1">FB-02C 台肩特例</button></div></details>
 </section>
-<div class="row section" id="toolbar"><div class="row"><small class="sampleLabel">示例</small><div class="group" id="boards"><button data-board="0">ESP32-S3</button><button data-board="1">FB-02C 异形板</button><button id="twinDemo">双接口改版</button></div></div><div class="row toolbarTools"><button class="quiet" id="portOpen" disabled>试试接口开孔</button><button class="quiet" id="changePCB" disabled>换新版 PCB 复查</button><span id="projectInfo"></span></div><small id="meta" hidden></small></div>
+<div class="row section" id="toolbar"><div class="row"><small class="sampleLabel">示例</small><div class="group" id="boards"><button data-board="0">ESP32-S3</button><button data-board="1">FB-02C 异形板</button><button id="twinDemo">双接口改版</button></div></div><div class="row toolbarTools"><button id="trialOpen" disabled>垂直装入</button><button class="quiet" id="portOpen" disabled>试试接口开孔</button><button class="quiet" id="changePCB" disabled>换新版 PCB 复查</button><span id="projectInfo"></span></div><small id="meta" hidden></small></div>
 <input type="file" id="newPCB" hidden accept=".epcb2,.epru,.epro2,.kicad_pcb"><input type="file" id="newDir" hidden webkitdirectory multiple>
 <div class="row" id="changeBar" hidden><div class="inlineHelp"><span id="changeShort"></span><span id="changeNote" hidden></span></div><button id="goBack">返回换板前</button></div>
 <div id="alert" role="alert" hidden></div>
@@ -58,7 +58,9 @@
  <div id="modes" class="modes"><button data-mode="0">图纸原值</button><button data-mode="1">收紧净距</button><button data-mode="2">提高壁厚</button><button data-mode="3">空间不足</button></div>
  <p id="hint" hidden></p>
  </aside>
- <section class="card drawing"><div class="row viewHead"><div class="inlineHelp"><h2 id="drawingTitle">装配平面</h2></div><div class="group viewTabs"><button data-view="plan">整板</button><button data-view="corner">板角</button><button data-view="rib">支撑筋</button><button data-view="solid">3D 结构</button><button data-view="section">装配剖面</button></div></div>
+ <section class="card drawing"><div class="row viewHead"><div class="inlineHelp"><h2 id="drawingTitle">装配平面</h2></div><div class="group viewTabs"><button data-view="plan">整板</button><button data-view="corner">板角</button><button data-view="rib">支撑筋</button><button data-view="solid">3D 结构</button><button data-view="section">装配剖面</button></div>
+ <button type="button" id="partsToggle" disabled>__ICON_eye____ICON_eye-off__<span id="partsAction">查看元件</span></button></div>
+ <div class="row pcbTools" id="pcbTools" hidden><label id="copperLayerWrap" hidden>铜层 <select id="copperLayer" aria-label="选择铜层"></select></label><button id="xrayToggle" aria-pressed="false" hidden title="选中一层后，淡化其他铜层">层间透视</button></div>
  <div id="diagram"></div>
  <section id="profile" hidden>
   <div class="row tools"><div class="group"><button id="seatTab" data-section="seat">孔柱配合</button><button data-section="limit">板厚与限位</button></div></div>
@@ -83,7 +85,7 @@
   <details id="heights"><summary id="zLabel">高度假设</summary><div class="content"><p>PCB 厚度取自板图。底壳轮廓、定位柱剖面与位置、支撑面来自当前图纸。单位 mm。可编辑项只影响示意图。启用开孔时，支撑高度与侧壁高度由开孔设置决定。</p>
   <div id="zFields"></div><button id="defaultZ">恢复演示高度</button></div></details>
  </section>
- <div class="legend" id="legend"><span>PCB</span><span>底壳</span><span id="ribLegend">支撑筋</span><span id="copperLegend">底层走线与过孔</span></div><p id="caption" hidden></p><p id="drawingNote" role="status" hidden></p>
+ <div class="legend" id="legend"><span>PCB</span><span>底壳</span><span id="ribLegend">支撑筋</span><span id="copperLegend">铜层、网络与过孔</span><span id="componentLegend" hidden>元件参考外形</span></div><p id="caption" hidden></p><p id="drawingNote" role="status" hidden></p>
  <div class="choices" id="quick"></div></section>
 </div>
 <section class="card" id="reviewPanel" hidden aria-label="改版要求核对">
@@ -102,7 +104,8 @@
 <section id="results" hidden>
  <button id="more" class="quiet" aria-controls="detailsArea" aria-expanded="false">展开完整复核结果</button>
  <div id="detailsArea">
-<div id="picked" class="card"><div class="row pickedHead"><div class="inlineHelp"><h2 id="selection"></h2><span id="selectionStatus"></span><span id="checkBasis" hidden></span></div><small>单位 mm</small></div>
+<div id="picked" class="card"><div class="row pickedHead"><div class="inlineHelp"><h2 id="selection"></h2><span id="selectionStatus"></span><button id="trialSummary" hidden></button><span id="checkBasis" hidden></span></div><small>单位 mm</small></div>
+<p id="trialRisk" hidden></p>
  <div id="facts"></div><p id="why"></p><p id="coverage"></p><div class="row actions"><div><button id="download" class="primary">导出候选 DXF</button> <button id="recheck">回读下载的 DXF</button><input id="readFile" type="file" hidden accept=".dxf"></div><div><button id="report">保存对比报告</button> <button id="orig">导出条件图</button></div></div><p id="message" role="status"></p></div>
  <details id="compareDetail"><summary><span>对比方案</span><small id="verdict"></small></summary>
  <div class="scroller" id="compare"></div><p id="trade"></p><div id="issues"></div></details>
@@ -130,5 +133,6 @@
  <p id="portPreview" role="status"></p><div class="row"><button class="quiet" id="portRemove">移除开孔</button><button id="portKeep">只复核原窗口</button><button class="primary" id="portApply">生成开孔并复核</button></div>
 </dialog>
 <dialog id="revisionDialog" aria-labelledby="revisionHead"><div class="row"><h2 id="revisionHead">换新版 PCB 复查</h2><button class="quiet" id="cancelChange">取消</button></div><p id="revisionHint"></p><p id="revisionGoal" hidden></p><p>保留板框左下角基准、开孔、定位柱和支撑面。请选方向一致的新板。换板后需重新确认空底面。</p><div class="row"><button class="primary" id="revisionFile">选择新版板图</button><button id="revisionDir">打开工程文件夹</button></div><p id="revisionError" role="alert"></p></dialog>
+__TRIAL__
 <dialog id="fbChoose"><form method="dialog"><h2>选择板图</h2><select id="fbPickBoard" aria-label="板图"></select><button value="cancel">取消</button> <button value="ok" class="primary">确定</button></form></dialog>
 <script>__LIBS__</script><script>const DATA=__DATA__;</script><script>__APP__</script></body></html>

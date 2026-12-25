@@ -29,7 +29,7 @@ const FBStructure=(()=>{
  const labels={floor:'底板厚度',seatHeight:'支撑筋高',wallHeight:'侧壁高',pinHeight:'柱顶高出支撑面'};
  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
  const unit=v=>{const d=Math.hypot(...v);return v.map(x=>x/d)};
- function mesh(state,p,z,pose,walls){
+ function mesh(state,p,z,pose,walls,parts=true,motion=null){
   const {s,g,board,pcb}=state,{floor,pinHeight:pin}=z;let {seatHeight:seat,wallHeight:wall}=z;
   const summary=p.r?.port,openings=walls?(summary?.items||(summary?[summary]:[])).filter(a=>a.cut):[];
   if(s.port){seat=s.port.seat;wall=s.port.wall}
@@ -76,21 +76,38 @@ const FBStructure=(()=>{
   }
   const solid=(ring,h,t,top,side)=>{face([ring],t,top);sides(ring,h,t,side)};
   const shell=[163,182,201],inside=[138,162,184],post=[235,151,62];
+  const mark=(start,id)=>{
+   if(!motion?.hit||![motion.hit.fixed,motion.hit.moving].includes(id))return;
+   for(let i=start;i<tris.length;i++)tris[i][4]=[239,62,40];
+  };
   face([s.outer],-floor,[136,157,178],down);face([walls?p.outline:s.outer],0,[219,229,239]);
+  mark(0,'floor');const wallStart=tris.length;
   sides(s.outer,-floor,walls?wall:0,shell,false,s.outer,true);
   if(walls){face([s.outer,p.outline],wall,[195,210,223]);sides(p.outline,0,wall,inside,true,p.outline,true);for(const w of openings)reveals(w)}
-  for(const box of p.proposal.ribs)solid(C.box(box),0,seat,[49,190,155],[25,153,129]);
+  if(motion?.hit?.fixed==='wall'){
+   const h=motion.hit,w=openings.find(a=>a.ref===h.window);
+   if(w){
+    const k=w.axisId,[l,r,,t]=w.box,a=w.outside,b=w.inside,n=[0,0,0];n[1-k]=Math.sign(a-b);
+    const at=(u,v,z)=>wallPoint(k,u,v,z),red=[238,63,30];
+    quad(at(l,a,wall+.008),at(r,a,wall+.008),at(r,b,wall+.008),at(l,b,wall+.008),up,red);
+    for(const [v,dir] of [[a,1],[b,-1]]){const p=v+dir*n[1-k]*.008;quad(at(l,p,t),at(r,p,t),at(r,p,wall),at(l,p,wall),n.map(x=>x*dir),red)}
+   }else mark(wallStart,'wall');
+  }
+  let ribIndex=0,pinIndex=0;
+  for(const box of p.proposal.ribs){const start=tris.length;solid(C.box(box),0,seat,[49,190,155],[25,153,129]);mark(start,'rib'+ribIndex++)}
   for(const [x,y,r] of s.pins){
+   const start=tris.length,key='pin'+pinIndex++;
    const R=s.fillet,root=seat-p.proposal.relief;
-   if(R===0){solid(circle(x,y,r),0,seat+pin,[255,189,96],post);continue}
+   if(R===0){solid(circle(x,y,r),0,seat+pin,[255,189,96],post);mark(start,key);continue}
    let a=circle(x,y,r+R),h=root;
    if(h>0)sides(a,0,h,post);
    for(let i=1;i<=12;i++){
     const angle=Math.PI*i/24,t=root+R*(1-Math.cos(angle)),b=circle(x,y,r+R*(1-Math.sin(angle)));
     sides(a,h,t,post,false,b);a=b;h=t;
    }
-   solid(a,h,seat+pin,[255,189,96],post);
+   solid(a,h,seat+pin,[255,189,96],post);mark(start,key);
   }
+  if(motion)motion.split=tris.length;
   if(pose!=='case'){
    const bottom=pose==='split'?Math.max(wall,seat+pin)+Math.max(10,.26*board.height):seat;
    const top=bottom+board.thickness,holes=[...g.cutouts,...g.holes.map(o=>circle(o.x,o.y,o.r))],rings=[g.outline,...holes];
@@ -110,22 +127,25 @@ const FBStructure=(()=>{
    // simplified footprint envelope and is shown as a structural aid.
    const pcbBounds=pcb?.outline?.length?C.bounds(pcb.outline):C.bounds(g.outline),shiftX=(s.datum?.[0]??0)-pcbBounds[0],shiftY=(s.datum?.[1]??0)-pcbBounds[2];
    const componentColors={IC:[176,119,205],C:[222,164,79],R:[208,127,73],J:[91,145,190],D:[211,91,102],SW:[93,167,125],PART:[126,142,159]};
-   const components=Array.isArray(pcb?.componentModels)?pcb.componentModels.slice(0,120):[];
+   if(motion)mark(motion.split,'board');
+   const components=parts&&Array.isArray(pcb?.componentModels)?(motion?pcb.componentModels:pcb.componentModels.slice(0,120)):[];let partIndex=0;
    for(const model of components){
+    const start=tris.length;
     const h=Number(model.height),hasHeight=Number.isFinite(h)&&h>0&&h<=100;
-    const rings=Array.isArray(model.outline)&&model.outline.length?model.outline:[[[model.x-model.w/2,model.y-model.h/2],[model.x+model.w/2,model.y-model.h/2],[model.x+model.w/2,model.y+model.h/2],[model.x-model.w/2,model.y+model.h/2]]];
+    const rings=(typeof module==='undefined'?FBInsertion:require('./insertion')).partRings(model);
     const col=componentColors[model.kind]||componentColors.PART, bottomLayer=model.layer===2, baseZ=bottomLayer?bottom:top, topZ=bottomLayer?bottom-h:top+h;
     for(const ring of rings){if(!Array.isArray(ring)||ring.length<3)continue;const clean=ring.filter(q=>Array.isArray(q)&&q.length>=2&&q.every(Number.isFinite)).map(([x,y])=>[x+shiftX,y+shiftY]);if(clean.length<3)continue;
-     if(hasHeight){face([clean],topZ,col.map(v=>Math.min(255,v+20)));sides(clean,baseZ,topZ,col.map(v=>Math.max(0,v-28)),false,clean);}
+     if(hasHeight){face([clean],topZ,col.map(v=>Math.min(255,v+20)),bottomLayer?down:up);sides(clean,baseZ,topZ,col.map(v=>Math.max(0,v-28)),bottomLayer,clean);}
      else face([clean],bottomLayer?bottom-.006:top+.006,[160,170,181],bottomLayer?down:up);
     }
+    mark(start,'part'+partIndex++);
    }
   }
   return tris;
  }
- function mount(canvas){
+ function mount(canvas,onHeight=()=>{},onPose=()=>{}){
   const el=id=>document.getElementById(id),ctx=canvas.getContext('2d');
-  let z={...defaults},state,p,pose='split',walls=true,frame=0,scene,xAxis,yAxis,zoom,dx,dy,drag=null,wheelTimer=0;
+  let z={...defaults},state,p,pose='split',walls=true,parts=true,frame=0,scene,xAxis,yAxis,zoom,dx,dy,drag=null,wheelTimer=0;
   const render=FBRaster.renderer(canvas,ctx);
   function stop(){
    drag=null;clearTimeout(wheelTimer);wheelTimer=0;
@@ -154,7 +174,7 @@ const FBStructure=(()=>{
    if(!state)return;
    document.querySelectorAll('[data-pose]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pose===pose));
    el('wallToggle').textContent=walls?'隐藏侧壁':'显示侧壁';
-   el('zLabel').textContent='调整示意高度';
+   el('zLabel').textContent='调整 3D 与试装高度';
    const {board,s,pcb}=state;
    el('drawingNote').hidden=false;
    for(const k of ['seatHeight','wallHeight']){
@@ -162,15 +182,16 @@ const FBStructure=(()=>{
    }
    if(s.port)el('zLabel').textContent='高度设置 · 支撑与侧壁随开孔';
    el('portFace').hidden=!s.port||!walls;
-   const knownComponents=Array.isArray(pcb?.componentModels)?pcb.componentModels.filter(m=>Number.isFinite(m.height)&&m.height>0).length:0;
-   const unknownComponents=Array.isArray(pcb?.componentModels)?pcb.componentModels.length-knownComponents:0;
-   const componentHint=knownComponents?`已绘制 ${knownComponents} 个有明确高度的元件 · `:'';
-   const unknownHint=unknownComponents?`${unknownComponents} 个元件高度待核 · `:'';
+   if(!el('solid').hidden)onPose(pose==='case');
+   const allComponents=Array.isArray(pcb?.componentModels)?pcb.componentModels:[];
+   const knownComponents=allComponents.filter(m=>Number.isFinite(m.height)&&m.height>0).length,unknownComponents=allComponents.length-knownComponents;
+   const componentHint=pose==='case'?'只看底壳 · ':!parts&&allComponents.length?'元件已隐藏 · ':knownComponents?`已绘制 ${knownComponents} 个有明确高度的元件 · `:'';
+   const unknownHint=pose!=='case'&&parts&&unknownComponents?`${unknownComponents} 个元件高度待核 · `:'';
    try{
     if(!(board.thickness>0))throw Error('板图缺少厚度，请补齐后查看 3D');
     if((s.port?.seat??z.seatHeight)<p.proposal.relief||z.pinHeight<s.fillet-p.proposal.relief)throw Error('演示高度容不下柱根圆角，请调整支撑筋高或柱顶高度');
     if(!p.r.wall.ok&&p.r.wall.value<=.002)throw Error('内腔越过外壁，请先在平面图修正轮廓');
-    scene=FBRaster.prepare(mesh(state,p,z,pose,walls));
+    scene=FBRaster.prepare(mesh(state,p,z,pose,walls,parts));
     const fixedPads=(state.opts.pads||[]).filter(pad=>p.proposal.ribs.some(box=>box.every((v,i)=>v===pad[i]))).length;
     el('caption').textContent=`${componentHint}${unknownHint}${s.port?(!walls?'已隐藏开孔侧壁':p.r.port.items?`侧壁开孔 ${p.r.port.items.filter(a=>a.cut).length} / ${p.r.port.items.length} 处${p.r.port.items.some(a=>!a.cut)?'，超界或相接处保留实壁':''}`:p.r.port.cut?`${s.port.ref} 侧壁开孔`:'开孔超界，保留实壁')+' · ':''}${p.label} · 板厚 ${board.thickness} mm · ${s.pins.length} 根${s.fillet===0?'直定位柱':'带圆角台肩的定位柱'} · ${fixedPads?`${fixedPads} 处支撑台 · `:''}${p.proposal.ribs.length-fixedPads} 段支撑筋。仅示意，未校核受力与整机碰撞。`;
     el('caption').textContent=el('modelHint').textContent+'。'+el('caption').textContent;
@@ -187,7 +208,7 @@ const FBStructure=(()=>{
    yAxis=[0,0,1];rotate(.18,-.22);rebuild();
   }
   el('portFace').onclick=front;
-  function setPose(k){pose=k;rebuild()}
+  function setPose(k,visible=parts){pose=k;parts=visible;rebuild()}
   function zoomBy(factor,x=0,y=0){const old=zoom;zoom=Math.max(.5,Math.min(10,zoom*factor));dx=x+(dx-x)*zoom/old;dy=y+(dy-y)*zoom/old;request()}
   canvas.onpointerdown=e=>{if(e.button!==0||drag)return;canvas.setPointerCapture(e.pointerId);drag=e};
   canvas.onpointermove=e=>{if(!drag||drag.pointerId!==e.pointerId)return;const x=e.clientX-drag.clientX,y=e.clientY-drag.clientY;drag=e;
@@ -211,13 +232,13 @@ const FBStructure=(()=>{
   for(const k in z){
    const label=document.createElement('label');label.className='field';label.textContent=labels[k];
    const input=document.createElement('input');input.type='number';input.min='.01';input.max=100;input.step='.01';input.required=true;input.value=z[k];input.id='z-'+k;
-   input.onchange=()=>{if(!input.reportValidity()){input.value=z[k];return}z[k]=input.valueAsNumber;rebuild()};
+   input.onchange=()=>{if(!input.reportValidity()){input.value=z[k];return}z[k]=input.valueAsNumber;rebuild();onHeight()};
    label.append(input);fields.append(label);
   }
   function defaultZ(saved=defaults){z=Object.fromEntries(Object.keys(defaults).map(k=>[k,saved[k]]));for(const k in z)el('z-'+k).value=z[k];rebuild()}
-  el('defaultZ').onclick=()=>defaultZ();
+  el('defaultZ').onclick=()=>{defaultZ();onHeight()};
   new ResizeObserver(request).observe(canvas);home();
-  return {show(s,q){state=s;p=q;rebuild()},clear(){state=p=null;clearScene()},reset(saved){pose='split';walls=true;el('heights').open=false;defaultZ(saved);home()},pose:setPose,front,assumptions:(sh=state?.s)=>({...z,...(sh?.port?{seatHeight:sh.port.seat,wallHeight:sh.port.wall}:{}),unit:'mm',source:sh?.port?'支撑和侧壁高度用于接口检查，其他仅供演示':'仅供演示，未写入 DXF 或作为检查条件'})};
+  return {show(s,q,visible=true){state=s;p=q;parts=visible;rebuild()},clear(){state=p=null;clearScene()},reset(saved){pose='split';walls=true;parts=true;el('heights').open=false;defaultZ(saved);home()},pose:setPose,shellOnly:()=>pose==='case',front,assumptions:(sh=state?.s)=>({...z,...(sh?.port?{seatHeight:sh.port.seat,wallHeight:sh.port.wall}:{}),unit:'mm',source:sh?.port?'支撑和侧壁高度用于开孔和试装，柱高用于试装':'3D 与垂直装入试算采用此设定，未写入 DXF 或静态检查条件'})};
  }
  return {mount,surface,mesh};
 })();

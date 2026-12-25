@@ -29,3 +29,20 @@ body button:is(.helpIcon,.helpText):is(:hover,:focus-visible,.pinned),#portResul
 @media(max-width:870px){#toolbar{margin:13px 0;gap:8px}#toolbar .row{gap:10px}header .row .row{gap:12px}.drawing{align-self:stretch}#guide{min-height:0}#guide #measure{margin:12px 0;padding:11px 14px}#guide .guideActions{padding-top:12px}#focusPanel{margin:0 -14px 13px;padding:14px 16px}#controls{padding:0 14px 14px}#focusTitle{font-size:20px}#focusLine{display:flex;align-items:center;flex-wrap:wrap;gap:10px}#focusLine h1{margin:0}#focusPanel #advice{margin:3px 0 0}#controls #suggest{margin:2px 0 0}#controls .field{margin-top:7px}.modes{padding-top:11px;margin-top:10px}#diagram{min-height:180px}#guide #measure b{font-size:20px}#guide #lead{font-size:14px}.progress{margin:6px 0 13px}#picked .pickedHead{margin-bottom:10px}#selectionStatus{padding-inline-start:4px}#compareDetail summary small{display:block;margin:4px 0 0 15px}#reviewPanel h2{font-size:16px}#projectInfo{padding-left:7px}#activeName{max-width:35vw}#portFacts .helpText{min-height:28px}}
 @media(max-width:610px){.drawing .viewTabs,#boards{max-width:100%;width:100%;justify-content:space-between}.drawing .viewTabs button,#boards button{font-size:13px;padding:5px 6px;flex:1 0 auto}#toolbar>.row{width:100%;justify-content:flex-start}#toolbar .toolbarTools{gap:11px}#toolbar .sampleLabel{display:none}#toolbar #projectInfo{margin-left:auto}.viewHead{gap:7px!important}#activeName{display:none}#guide h1{font-size:19px}#guide #tip{font-size:13px}#measure span{font-size:13px}.brand svg{width:132px}header .row .row{gap:8px}#newDraft,#tour,#load{font-size:13px;padding:6px}#focusTitle{font-size:18px}#facts b{font-size:15px}.inlineHelp{flex-wrap:wrap}#controls .field .inlineHelp{gap:3px}.choices small{font-size:12px}.choices button{font-size:13px}#portResult #twinNext,#portResult #twinWrong{font-size:13px;padding:6px 8px}.actions>div{flex-wrap:wrap}#selectionStatus{font-size:13px}.legend{gap:8px;font-size:12px}#guide #measure{margin:9px 0;padding:9px 11px}.helpIcon:before{inset:3px}#toolbar .quiet{font-size:13px}#changeBar{margin:0}#picked .inlineHelp{max-width:100%}#draftPane .field input{width:min(90px,31vw)}#portDialog .portGrid input{width:min(88px,31vw)}}
 @media(max-width:380px){.drawing .viewTabs button,#boards button{font-size:12px;padding:5px 3px}#toolbar .toolbarTools{gap:5px}#toolbar .quiet{padding:4px 2px}#focusLine{gap:6px}#focusTitle{font-size:17px}.drawing .viewTabs{flex-wrap:wrap}#portResult .inlineHelp{gap:2px}#draftPane .draftGrid{grid-template-columns:1fr}}
+
+/* Compact PCB overlay controls retain the early layer-view workflow without crowding the drawing. */
+.pcbTools{justify-content:flex-end;gap:7px;margin:8px 0 0;color:#466078;font-size:12px}.pcbTools[hidden]{display:none}.pcbTools button{font-size:12px;padding:4px 9px}.pcbTools button[aria-pressed=true]{background:#edf5fc;border-color:#9dbedb;color:#174f7d}.pcbTools label{display:flex;align-items:center;gap:6px}.pcbTools select{max-width:180px;padding:4px 7px;font-size:12px}
+@media(max-width:550px){.pcbTools{justify-content:flex-start;flex-wrap:wrap}.pcbTools select{max-width:125px}}
+.drawing{container-type:inline-size}
+.drawing .viewHead{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px}
+.drawing .viewHead .inlineHelp{white-space:nowrap}
+#partsToggle{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:35px;width:112px;white-space:nowrap;padding:5px 7px;font-size:13px;color:#0d5f99;border-color:#aecce2}
+#partsToggle:disabled{color:#677989;border-color:#dce3e9}
+#partsToggle .lucide,.trialCamera .lucide{display:block;flex:none;width:17px;height:17px}
+#partsToggle .lucide-eye-off,#partsToggle[aria-pressed=false] .lucide-eye,#partsToggle:disabled .lucide-eye{display:none}
+#partsToggle[aria-pressed=false] .lucide-eye-off,#partsToggle:disabled .lucide-eye-off{display:block}
+@container (max-width:685px){
+ .drawing .viewHead{grid-template-columns:minmax(0,1fr) auto}
+ .drawing .viewTabs{grid-row:2;grid-column:1/-1;justify-self:start;max-width:100%;flex-wrap:wrap}
+ #partsToggle{grid-column:2;grid-row:1}
+}

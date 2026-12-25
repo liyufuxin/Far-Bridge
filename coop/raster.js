@@ -2,10 +2,12 @@
 // The camera only changes the projection. Geometry and vertex indices survive each drag.
 const FBRaster=(()=>{
  const littleEndian=new Uint8Array(new Uint32Array([1]).buffer)[0]===1;
- function prepare(tris){
+ function prepare(tris,split=-1){
   const lookup=new Map(),points=[],faces=new Uint32Array(tris.length*3),styles=new Float64Array(tris.length*6);
   let count=0;
+  let moving=-1,indexOfTri=0;
   for(const tri of tris){
+   if(indexOfTri++===split){moving=points.length;lookup.clear()}
    const [a,b,c,n,rgb]=tri;
    if((a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2])||(a[0]===c[0]&&a[1]===c[1]&&a[2]===c[2])||(b[0]===c[0]&&b[1]===c[1]&&b[2]===c[2]))continue;
    for(let i=0;i<3;i++){
@@ -17,7 +19,7 @@ const FBRaster=(()=>{
    }
    count++;
   }
-  return {xyz:Float64Array.from(points),screen:new Float64Array(points.length),faces,styles,count};
+  return {moving,xyz:Float64Array.from(points),screen:new Float64Array(points.length),faces,styles,count};
  }
  // Rasterize only horizontal spans inside the triangle, including subpixel-thin
  // traces. Use the half-open coverage rule so shared edges never leave a crack.
@@ -27,12 +29,16 @@ const FBRaster=(()=>{
   const [xx,xy,xz]=xAxis,[yx,yy,yz]=yAxis,[ex,ey,ez]=eye;
   let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
   for(let i=0;i<xyz.length;i+=3){
+   const moving=scene.moving>=0&&i>=scene.moving,dh=moving?scene.lift:0;
    const a=xyz[i],b=xyz[i+1],c=xyz[i+2],x=xx*a+xy*b+xz*c,y=-(yx*a+yy*b+yz*c);
+   if(moving){const xx1=x+xz*scene.travel,yy1=y-yz*scene.travel;
+    left=Math.min(left,xx1);right=Math.max(right,xx1);top=Math.min(top,yy1);bottom=Math.max(bottom,yy1)}
    left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
-   screen[i]=x;screen[i+1]=y;screen[i+2]=ex*a+ey*b+ez*c;
+   screen[i]=x+xz*dh;screen[i+1]=y-yz*dh;screen[i+2]=ex*a+ey*b+ez*(c+dh);
   }
   const scale=.91*zoom*Math.min(w/(right-left),h/(bottom-top));
   const cx=w*.5+dx-(left+right)*scale*.5,cy=h*.5+dy-(top+bottom)*scale*.5;
+  if(scene.moving>=0)scene.projection={cx,cy,scale};
   for(let i=0;i<screen.length;i+=3){screen[i]=screen[i]*scale+cx;screen[i+1]=screen[i+1]*scale+cy}
   const lx=.26*yx-.16*xx+.12*ex,ly=.26*yy-.16*xy+.12*ey,lz=.26*yz-.16*xz+.12*ez;
   for(let i=0;i<count*3;i+=3){

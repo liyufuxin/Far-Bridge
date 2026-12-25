@@ -1,7 +1,7 @@
 'use strict';
 // The tour is a view of the same checked objects and downloads as the workbench.
 let step=-1,returnTo=null,rejectedWall;
-const model=FBStructure.mount($('model'));
+const model=FBStructure.mount($('model'),()=>FBTrial.refresh(),syncPartsButton);
 let pairProject=null;
 const setImport=open=>{
  if(open)hideDraft();
@@ -53,16 +53,16 @@ function edit(){
  if(matchMedia('(max-width:870px)').matches)$('controls').scrollIntoView({block:'start'});
 }
 function snapshot(){
- return {example,state,extra,selected,view,z:model.assumptions(state.s),modes:[...document.querySelectorAll('[data-mode]')].map(b=>b.getAttribute('aria-pressed')),coverage:$('coverage').textContent,task:$('task').value,raw:$('raw').value,meta:$('meta').textContent,source:$('source').textContent,sourceNote:$('sourceNote').textContent,verdict:$('verdict').textContent,trade:$('trade').textContent,hint:$('hint').textContent};
+ return {example,state,extra,selected,view,partsVisible,layerFocus,layerXray,z:model.assumptions(state.s),modes:[...document.querySelectorAll('[data-mode]')].map(b=>b.getAttribute('aria-pressed')),coverage:$('coverage').textContent,task:$('task').value,raw:$('raw').value,meta:$('meta').textContent,source:$('source').textContent,sourceNote:$('sourceNote').textContent,verdict:$('verdict').textContent,trade:$('trade').textContent,hint:$('hint').textContent};
 }
 function startTour(){
- if((example?.id==='import'||example?.portOverride||example?.archive)&&state)returnTo=snapshot();
+ if(state)returnTo=snapshot();
  openBoard(DATA.examples.find(e=>e.id===example?.id&&!example.archive)||DATA.examples[0],true);
 }
 function restore(){
  if(!returnTo)return edit();
  const back=returnTo;returnTo=null;reset();leaveGuide();
- ({example,state,extra,view}=back);$('twinDemo').setAttribute('aria-pressed',example.twin!=null);draftTools();model.reset(back.z);text('coverage',back.coverage);
+ ({example,state,extra,view}=back);partsVisible=back.partsVisible??true;layerFocus=back.layerFocus??0;layerXray=!!back.layerXray;$('twinDemo').setAttribute('aria-pressed',example.twin!=null);draftTools();model.reset(back.z);text('coverage',back.coverage);
  for(const id of ['inset','net','minWall','ref'])$(id).value=state.opts[id];
  $('emptyRow').hidden=!FBSolve.topOnly(example.pcb);$('emptyOK').checked=!!state.opts.confirmTopOnly;
  for(const id of ['meta','source','sourceNote','verdict','trade','hint'])text(id,back[id]);
